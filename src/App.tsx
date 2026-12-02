@@ -9,6 +9,7 @@ import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import type { User } from '@supabase/supabase-js';
+import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
@@ -390,6 +391,42 @@ export default function App() {
 
       {activeTab === 'overview' ? (
         <>
+          {user && (
+            <Box
+              sx={{
+                bgcolor: '#E6F2FA',
+                borderBottom: '1px solid #B6DCF2',
+              }}
+            >
+              <Container
+                maxWidth="lg"
+                sx={{
+                  py: 1.25,
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1.5,
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <AdminPanelSettingsOutlined sx={{ color: '#0068A8', fontSize: 20 }} />
+                  <Typography variant="body2" sx={{ color: '#004B7A', fontWeight: 600 }}>
+                    Signed in as Admin ({user.email})
+                  </Typography>
+                </Box>
+                <Button
+                  size="small"
+                  variant="contained"
+                  color="primary"
+                  onClick={() => setActiveTab('jw-issues')}
+                  sx={{ minHeight: 34 }}
+                >
+                  Open CSV Upload &amp; Issue Manager
+                </Button>
+              </Container>
+            </Box>
+          )}
           <FilterBar
             wardFilter={wardFilter}
             onWardChange={handleWardChange}
@@ -553,7 +590,11 @@ export default function App() {
 
       <FooterGuide isAdmin={Boolean(user)} />
 
-      <AdminLoginDialog open={loginDialogOpen} onClose={() => setLoginDialogOpen(false)} />
+      <AdminLoginDialog
+        open={loginDialogOpen}
+        onClose={() => setLoginDialogOpen(false)}
+        onSuccess={() => setActiveTab('jw-issues')}
+      />
     </Box>
   );
 }

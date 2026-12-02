@@ -798,12 +798,9 @@ export function ReportedIssuesTab({
     setFetchError(null);
     try {
       const source = isAdmin ? 'reported_issues' : 'public_reported_issues';
-      const selectFields = isAdmin
-        ? '*'
-        : 'id,report_date,report_time,address,category,details,status,site_visit_datetime,resolved_at';
       const { data, error } = await supabase
         .from(source)
-        .select(selectFields)
+        .select('*')
         .order('report_date', { ascending: false });
 
       if (error) {
@@ -1172,6 +1169,9 @@ export function ReportedIssuesTab({
       const { data, error } = await tempClient.auth.signUp({
         email: targetEmail,
         password: newAdminPassword,
+        options: {
+          emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        },
       });
 
       if (error) {
@@ -1297,60 +1297,6 @@ export function ReportedIssuesTab({
 
   const hasActiveFilters =
     categoryFilter !== 'All' || statusFilter !== 'All' || searchQuery.trim() !== '';
-
-  if (loading) {
-    return (
-      <Box
-        aria-busy="true"
-        aria-label="Loading reported issues"
-        sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
-      >
-        <Grid container spacing={2.5}>
-          {[0, 1, 2, 3].map((i) => (
-            <Grid key={i} size={{ xs: 6, lg: 3 }}>
-              <Skeleton variant="rounded" height={116} sx={{ borderRadius: 4 }} />
-            </Grid>
-          ))}
-        </Grid>
-        <Skeleton variant="rounded" height={76} sx={{ borderRadius: 4 }} />
-        <Skeleton variant="rounded" height={340} sx={{ borderRadius: 4 }} />
-      </Box>
-    );
-  }
-
-  if (fetchError) {
-    return (
-      <Card
-        role="alert"
-        sx={{ maxWidth: 560, mx: 'auto', my: 5, p: { xs: 3, sm: 4 }, textAlign: 'center' }}
-      >
-        <Box
-          sx={{
-            width: 48,
-            height: 48,
-            borderRadius: '50%',
-            bgcolor: '#FFE9D5',
-            color: '#C2410C',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            mx: 'auto',
-          }}
-        >
-          <ErrorOutlineRounded sx={{ fontSize: 26 }} aria-hidden="true" />
-        </Box>
-        <Typography variant="h6" sx={{ mt: 2, color: 'text.primary' }}>
-          Unable to load reported issues
-        </Typography>
-        <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
-          {fetchError}
-        </Typography>
-        <Button variant="contained" onClick={fetchIssues} sx={{ mt: 3, minHeight: 44, px: 3 }}>
-          Retry
-        </Button>
-      </Card>
-    );
-  }
 
   const now = new Date();
 
@@ -1826,8 +1772,56 @@ export function ReportedIssuesTab({
         </Box>
       )}
 
-      <Box component="section" aria-label="Reported issues summary">
-        <Grid container spacing={2.5}>
+      {loading ? (
+        <Box
+          aria-busy="true"
+          aria-label="Loading reported issues"
+          sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
+        >
+          <Grid container spacing={2.5}>
+            {[0, 1, 2, 3].map((i) => (
+              <Grid key={i} size={{ xs: 6, lg: 3 }}>
+                <Skeleton variant="rounded" height={116} sx={{ borderRadius: 4 }} />
+              </Grid>
+            ))}
+          </Grid>
+          <Skeleton variant="rounded" height={76} sx={{ borderRadius: 4 }} />
+          <Skeleton variant="rounded" height={340} sx={{ borderRadius: 4 }} />
+        </Box>
+      ) : fetchError ? (
+        <Card
+          role="alert"
+          sx={{ maxWidth: 560, mx: 'auto', my: 3, p: { xs: 3, sm: 4 }, textAlign: 'center' }}
+        >
+          <Box
+            sx={{
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              bgcolor: '#FFE9D5',
+              color: '#C2410C',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              mx: 'auto',
+            }}
+          >
+            <ErrorOutlineRounded sx={{ fontSize: 26 }} aria-hidden="true" />
+          </Box>
+          <Typography variant="h6" sx={{ mt: 2, color: 'text.primary' }}>
+            Unable to load reported issues
+          </Typography>
+          <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+            {fetchError}
+          </Typography>
+          <Button variant="contained" onClick={fetchIssues} sx={{ mt: 3, minHeight: 44, px: 3 }}>
+            Retry
+          </Button>
+        </Card>
+      ) : (
+        <>
+          <Box component="section" aria-label="Reported issues summary">
+            <Grid container spacing={2.5}>
           <Grid size={{ xs: 6, lg: 3 }}>
             <StatCard
               title="Total Issues"
@@ -2409,6 +2403,8 @@ export function ReportedIssuesTab({
           )}
         </CardContent>
       </Card>
+        </>
+      )}
     </Box>
   );
 }

@@ -650,6 +650,9 @@ export function ReportedIssuesTab({ refreshTrigger = 0, user = null }) {
       const { data, error } = await tempClient.auth.signUp({
         email: targetEmail,
         password: newAdminPassword,
+        options: {
+          emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        },
       });
 
       if (error) {

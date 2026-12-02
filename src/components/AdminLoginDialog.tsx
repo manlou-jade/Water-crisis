@@ -16,9 +16,10 @@ import { supabase } from '../lib/supabase';
 interface AdminLoginDialogProps {
   open: boolean;
   onClose: () => void;
+  onSuccess?: () => void;
 }
 
-export function AdminLoginDialog({ open, onClose }: AdminLoginDialogProps) {
+export function AdminLoginDialog({ open, onClose, onSuccess }: AdminLoginDialogProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -45,6 +46,7 @@ export function AdminLoginDialog({ open, onClose }: AdminLoginDialogProps) {
       }
       setEmail('');
       setPassword('');
+      onSuccess?.();
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in.');
