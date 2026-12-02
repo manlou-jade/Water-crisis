@@ -1,11 +1,57 @@
-<div align="center">
+# Water Watch: Wards 54 & 55
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+A mobile-first, static web dashboard for tracking community water-supply reports across Wards 54 and 55 in the City of Johannesburg.
 
-  <h1>Built with AI Studio</h2>
+## 1. Point the dashboard to your GitHub data folder
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+Open `src/App.tsx` and update `DATA_BASE_URL` on the top line to match your GitHub username and repository name:
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+```ts
+export const DATA_BASE_URL =
+  'https://raw.githubusercontent.com/YOUR-USERNAME/YOUR-REPO/main/data/';
+```
 
-</div>
+This assumes your scheduled collector workflow commits `data/notes.csv` and `data/runs.csv` to the `main` branch.
+
+## 2. Deploy to GitHub Pages
+
+1. Push this project to your connected GitHub repository.
+2. Add a GitHub Actions workflow file at `.github/workflows/deploy-pages.yml`:
+
+```yaml
+name: Deploy dashboard to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+3. In your GitHub repository, open **Settings -> Pages**, and under **Build and deployment -> Source**, select **GitHub Actions**.
+4. Once the workflow finishes, your dashboard will be live at `https://<YOUR-USERNAME>.github.io/<YOUR-REPO>/` and will refresh its CSV data every 30 minutes automatically.
