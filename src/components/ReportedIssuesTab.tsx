@@ -33,7 +33,6 @@ import CloseRounded from '@mui/icons-material/CloseRounded';
 import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
-import HistoryRounded from '@mui/icons-material/HistoryRounded';
 import HourglassEmptyRounded from '@mui/icons-material/HourglassEmptyRounded';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import PersonAddOutlined from '@mui/icons-material/PersonAddOutlined';
@@ -415,7 +414,6 @@ function getDaysTrackingInfo(
   secondaryText: string;
   tone: 'resolved' | 'normal' | 'warning' | 'urgent';
   daysOpen: number | null;
-  daysSinceResolved: number | null;
 } {
   const isResolved = effectiveStatus.trim().toLowerCase() === 'resolved';
   if (isResolved) {
@@ -423,19 +421,11 @@ function getDaysTrackingInfo(
     if (!resolvedDt) {
       return {
         primaryText: 'Resolved',
-        secondaryText: 'No resolved date recorded',
+        secondaryText: 'Issue resolved',
         tone: 'resolved',
         daysOpen: null,
-        daysSinceResolved: null,
       };
     }
-    const daysSinceResolved = getCalendarDaysSince(resolvedDt, now);
-    const primaryText =
-      daysSinceResolved === 0
-        ? 'Resolved today'
-        : daysSinceResolved === 1
-          ? '1 day since resolved'
-          : `${daysSinceResolved} days since resolved`;
 
     const resMs = getRowResolutionMs(row);
     const resolvedDateLabel = formatDateDisplay(row.resolved_at);
@@ -445,11 +435,10 @@ function getDaysTrackingInfo(
         : `Resolved ${resolvedDateLabel}`;
 
     return {
-      primaryText,
+      primaryText: 'Resolved',
       secondaryText,
       tone: 'resolved',
       daysOpen: null,
-      daysSinceResolved,
     };
   }
 
@@ -460,7 +449,6 @@ function getDaysTrackingInfo(
       secondaryText: 'Report date missing',
       tone: 'normal',
       daysOpen: null,
-      daysSinceResolved: null,
     };
   }
 
@@ -476,7 +464,6 @@ function getDaysTrackingInfo(
     secondaryText: daysOpen >= 7 ? 'Needs JW / CP follow-up' : 'Awaiting resolution',
     tone,
     daysOpen,
-    daysSinceResolved: null,
   };
 }
 
@@ -1355,40 +1342,11 @@ export function ReportedIssuesTab({
 
     const oldestOpenDays = openDaysList.length > 0 ? Math.max(...openDaysList) : null;
 
-    const daysSinceResolvedList = resolvedRows
-      .map((r) => {
-        const dt = parseTimestamp(r.resolved_at);
-        return dt ? getCalendarDaysSince(dt, now) : null;
-      })
-      .filter((d): d is number => d !== null);
-
-    const latestResolvedDays =
-      daysSinceResolvedList.length > 0 ? Math.min(...daysSinceResolvedList) : null;
-    const avgDaysSinceResolved =
-      daysSinceResolvedList.length > 0
-        ? Math.round(
-            daysSinceResolvedList.reduce((sum, d) => sum + d, 0) / daysSinceResolvedList.length
-          )
-        : null;
-
-    const durations = rows
-      .map((r) => getRowResolutionMs(r))
-      .filter((ms): ms is number => ms !== null);
-
-    const avgMs =
-      durations.length > 0
-        ? durations.reduce((sum, val) => sum + val, 0) / durations.length
-        : null;
-
     return {
       total,
       open,
       resolved,
       oldestOpenDays,
-      latestResolvedDays,
-      avgDaysSinceResolved,
-      avgResolutionText: formatDurationMs(avgMs),
-      timedResolvedCount: durations.length,
     };
   }, [rows]);
 
@@ -1975,7 +1933,7 @@ export function ReportedIssuesTab({
         <>
           <Box component="section" aria-label="Reported issues summary">
             <Grid container spacing={2.5}>
-          <Grid size={{ xs: 6, lg: 3 }}>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <StatCard
               title="Total Issues"
               value={summary.total}
@@ -1986,7 +1944,7 @@ export function ReportedIssuesTab({
             />
           </Grid>
 
-          <Grid size={{ xs: 6, lg: 3 }}>
+          <Grid size={{ xs: 6, sm: 4 }}>
             <StatCard
               title="Open Issues"
               value={summary.open}
@@ -2003,7 +1961,7 @@ export function ReportedIssuesTab({
             />
           </Grid>
 
-          <Grid size={{ xs: 6, lg: 3 }}>
+          <Grid size={{ xs: 6, sm: 4 }}>
             <StatCard
               title="Resolved Issues"
               value={summary.resolved}
@@ -2015,25 +1973,6 @@ export function ReportedIssuesTab({
               Icon={CheckCircleOutlineRounded}
               iconBg="#E6F4F1"
               iconColor="#007867"
-            />
-          </Grid>
-
-          <Grid size={{ xs: 6, lg: 3 }}>
-            <StatCard
-              title="Days Since Resolved"
-              value={
-                summary.latestResolvedDays !== null
-                  ? `${summary.latestResolvedDays}d`
-                  : '—'
-              }
-              subtitle={
-                summary.avgDaysSinceResolved !== null
-                  ? `Latest resolved · Avg ${summary.avgDaysSinceResolved}d ago · Fix time ${summary.avgResolutionText}`
-                  : 'Tracks days elapsed after resolution'
-              }
-              Icon={HistoryRounded}
-              iconBg="#FFF5CC"
-              iconColor="#B76E00"
             />
           </Grid>
         </Grid>
@@ -2245,7 +2184,7 @@ export function ReportedIssuesTab({
                       </TableCell>
                     )}
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      Days Open / Since Resolved
+                      Days Open
                     </TableCell>
                     {isAdmin && (
                       <>
