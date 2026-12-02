@@ -139,7 +139,7 @@ export function FilterBar({
                   color="primary"
                 />
               }
-              label="Supply notes only"
+              label="Supply reports only"
               sx={{
                 m: 0,
                 minHeight: 38,

@@ -27,6 +27,7 @@ interface OfficialOutageAlertsProps {
   allNotes: NoteRow[];
   wardFilter: WardFilter;
   suburbFilter: string;
+  onClearSuburb?: () => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   isAdmin: boolean;
@@ -34,7 +35,14 @@ interface OfficialOutageAlertsProps {
 
 const ARCHIVE_STORAGE_KEY = 'waterwatch_official_coj_archive_v1';
 const PUBLIC_RETENTION_DAYS = 7;
+const ADMIN_RETENTION_DAYS = 365;
 const PUBLIC_MAX_ITEMS = 10;
+
+function isWithinDays(isoString: string, days: number, nowMs: number = Date.now()): boolean {
+  const dt = parseIsoTimestamp(isoString);
+  if (!dt) return false;
+  return dt.getTime() >= nowMs - days * 86400000;
+}
 
 function mergeIntoArchive(incoming: DeduplicatedNote[]): DeduplicatedNote[] {
   let existing: DeduplicatedNote[] = [];
@@ -50,12 +58,17 @@ function mergeIntoArchive(incoming: DeduplicatedNote[]): DeduplicatedNote[] {
     existing = [];
   }
 
+  const nowMs = Date.now();
   const byKey = new Map<string, DeduplicatedNote>();
   for (const item of existing) {
-    if (item && item.key) byKey.set(item.key, item);
+    if (item && item.key && isWithinDays(item.created, ADMIN_RETENTION_DAYS, nowMs)) {
+      byKey.set(item.key, item);
+    }
   }
   for (const item of incoming) {
-    if (item && item.key) byKey.set(item.key, item);
+    if (item && item.key && isWithinDays(item.created, ADMIN_RETENTION_DAYS, nowMs)) {
+      byKey.set(item.key, item);
+    }
   }
 
   const merged = Array.from(byKey.values()).sort((a, b) => {
@@ -87,6 +100,7 @@ export function OfficialOutageAlerts({
   allNotes,
   wardFilter,
   suburbFilter,
+  onClearSuburb,
   searchQuery,
   onSearchChange,
   isAdmin,
@@ -114,10 +128,12 @@ export function OfficialOutageAlerts({
     [allNotes, wardFilter, suburbFilter]
   );
 
-  // Admin full-archive official alerts matching current ward/suburb filters
+  // Admin 1-year archive official alerts matching current ward/suburb filters
   const adminAlertsArchive = useMemo(() => {
     const base = archivedOfficialAll.length > 0 ? archivedOfficialAll : fetchedOfficialAll;
+    const nowMs = Date.now();
     return base.filter((note) => {
+      if (!isWithinDays(note.created, ADMIN_RETENTION_DAYS, nowMs)) return false;
       if (wardFilter !== 'all') {
         const matchesW = note.wards.some((w) =>
           w
@@ -127,8 +143,11 @@ export function OfficialOutageAlerts({
         );
         if (!matchesW) return false;
       }
-      if (suburbFilter !== 'all' && !note.suburbs.includes(suburbFilter)) {
-        return false;
+      if (suburbFilter !== 'all') {
+        const lowerSuburb = suburbFilter.toLowerCase();
+        const matchesSuburb =
+          note.suburbs.includes(suburbFilter) || note.body.toLowerCase().includes(lowerSuburb);
+        if (!matchesSuburb) return false;
       }
       return true;
     });
@@ -158,7 +177,8 @@ export function OfficialOutageAlerts({
 
   const exportableOfficialNotices = useMemo(() => {
     const source = archivedOfficialAll.length > 0 ? archivedOfficialAll : fetchedOfficialAll;
-    return source;
+    const nowMs = Date.now();
+    return source.filter((note) => isWithinDays(note.created, ADMIN_RETENTION_DAYS, nowMs));
   }, [archivedOfficialAll, fetchedOfficialAll]);
 
   const handleExportOfficialCsv = () => {
@@ -179,7 +199,7 @@ export function OfficialOutageAlerts({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'official_coj_outage_notices.csv');
+    link.setAttribute('download', 'official_coj_outage_notices_1yr.csv');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -206,13 +226,8 @@ export function OfficialOutageAlerts({
                 Official City of Johannesburg Outage Alerts
               </Typography>
             </Box>
-            <Typography
-              variant="body2"
-              sx={{ color: 'text.secondary', mt: 0.35, fontVariantNumeric: 'tabular-nums' }}
-            >
-              {isAdmin && adminScope === 'archive'
-                ? `Admin Archive: ${filteredAlerts.length} stored official water & electricity notices from Eskom SePush`
-                : `Official CoJ / Joburg Water / City Power status notices from Eskom SePush · Public view kept for 7 days (${filteredAlerts.length} ${filteredAlerts.length === 1 ? 'alert' : 'alerts'})`}
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.35 }}>
+              Only 7 days of data is visible
             </Typography>
           </Box>
 
@@ -229,7 +244,7 @@ export function OfficialOutageAlerts({
                   aria-label="Official alerts retention scope"
                 >
                   <ToggleButton value="archive" sx={{ minHeight: 38, px: 1.5 }}>
-                    Full Archive ({adminAlertsArchive.length})
+                    1-Year Archive ({adminAlertsArchive.length})
                   </ToggleButton>
                   <ToggleButton value="7d" sx={{ minHeight: 38, px: 1.5 }}>
                     Last 7 Days ({publicAlerts7d.length})
@@ -245,7 +260,7 @@ export function OfficialOutageAlerts({
                   disabled={exportableOfficialNotices.length === 0}
                   sx={{ minHeight: 38, whiteSpace: 'nowrap' }}
                 >
-                  Export Official Outages CSV ({exportableOfficialNotices.length})
+                  Export 1-Year Alerts CSV ({exportableOfficialNotices.length})
                 </Button>
               </>
             )}
@@ -262,25 +277,40 @@ export function OfficialOutageAlerts({
             mb: 2.5,
           }}
         >
-          <ToggleButtonGroup
-            value={utilityFilter}
-            exclusive
-            size="small"
-            onChange={(_, val: 'All' | 'Water' | 'Electricity' | null) => {
-              if (val) setUtilityFilter(val);
-            }}
-            aria-label="Filter official notices by utility"
-          >
-            <ToggleButton value="All" sx={{ minHeight: 38, px: 1.5 }}>
-              All Official
-            </ToggleButton>
-            <ToggleButton value="Water" sx={{ minHeight: 38, px: 1.5 }}>
-              Water
-            </ToggleButton>
-            <ToggleButton value="Electricity" sx={{ minHeight: 38, px: 1.5 }}>
-              Electricity
-            </ToggleButton>
-          </ToggleButtonGroup>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+            <ToggleButtonGroup
+              value={utilityFilter}
+              exclusive
+              size="small"
+              onChange={(_, val: 'All' | 'Water' | 'Electricity' | null) => {
+                if (val) setUtilityFilter(val);
+              }}
+              aria-label="Filter official notices by utility"
+            >
+              <ToggleButton value="All" sx={{ minHeight: 38, px: 1.5 }}>
+                All Official
+              </ToggleButton>
+              <ToggleButton value="Water" sx={{ minHeight: 38, px: 1.5 }}>
+                Water
+              </ToggleButton>
+              <ToggleButton value="Electricity" sx={{ minHeight: 38, px: 1.5 }}>
+                Electricity
+              </ToggleButton>
+            </ToggleButtonGroup>
+
+            {suburbFilter !== 'all' && (
+              <Button
+                size="small"
+                variant="outlined"
+                color="primary"
+                endIcon={<CloseRounded fontSize="small" />}
+                onClick={() => onClearSuburb?.()}
+                sx={{ minHeight: 38, whiteSpace: 'nowrap' }}
+              >
+                Suburb: {suburbFilter}
+              </Button>
+            )}
+          </Box>
 
           <TextField
             size="small"

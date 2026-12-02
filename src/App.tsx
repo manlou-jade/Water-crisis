@@ -23,7 +23,6 @@ import { FilterBar } from './components/FilterBar';
 import { FooterGuide } from './components/FooterGuide';
 import { MostAffectedChart } from './components/MostAffectedChart';
 import { OfficialOutageAlerts } from './components/OfficialOutageAlerts';
-import { RecurringHotspots } from './components/RecurringHotspots';
 import { ReportedIssuesTab } from './components/ReportedIssuesTab';
 import { SepushPullsTab } from './components/SepushPullsTab';
 import { SummaryCards } from './components/SummaryCards';
@@ -41,7 +40,6 @@ import type {
 } from './types/water';
 import {
   computeMostAffectedSuburbs,
-  computeRecurringHotspots,
   computeSummaryStats,
   computeTopMentions,
   computeTrendData,
@@ -198,11 +196,6 @@ export default function App() {
     [dedupedNotes, trendGranularity]
   );
 
-  const recurringHotspots = useMemo(
-    () => computeRecurringHotspots(notes, runs, wardFilter),
-    [notes, runs, wardFilter]
-  );
-
   const topStreets = useMemo(
     () => computeTopMentions(dedupedNotes, 'streets', 10),
     [dedupedNotes]
@@ -224,6 +217,18 @@ export default function App() {
     const el = document.getElementById('official-alerts');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
+
+  const handleSelectSuburbFromChart = useCallback((suburb: string) => {
+    setSuburbFilter(suburb);
+    if (suburb !== 'all') {
+      window.setTimeout(() => {
+        const el = document.getElementById('official-alerts');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 60);
     }
   }, []);
 
@@ -604,24 +609,17 @@ export default function App() {
                 <MostAffectedChart
                   data={mostAffectedSuburbs}
                   selectedSuburb={suburbFilter}
-                  onSelectSuburb={setSuburbFilter}
+                  onSelectSuburb={handleSelectSuburbFromChart}
                 />
               </Grid>
 
               <Grid size={{ xs: 12, lg: 6 }}>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                  <TrendChart
-                    data={trendData}
-                    granularity={trendGranularity}
-                    onGranularityChange={setTrendGranularity}
-                    scopeLabel={trendScopeLabel}
-                  />
-                  <RecurringHotspots
-                    hotspots={recurringHotspots}
-                    selectedSuburb={suburbFilter}
-                    onSelectSuburb={setSuburbFilter}
-                  />
-                </Box>
+                <TrendChart
+                  data={trendData}
+                  granularity={trendGranularity}
+                  onGranularityChange={setTrendGranularity}
+                  scopeLabel={trendScopeLabel}
+                />
               </Grid>
             </Grid>
 
@@ -635,6 +633,7 @@ export default function App() {
               allNotes={notes}
               wardFilter={wardFilter}
               suburbFilter={suburbFilter}
+              onClearSuburb={() => setSuburbFilter('all')}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               isAdmin={Boolean(user)}
@@ -667,7 +666,11 @@ export default function App() {
           component="main"
           sx={{ flex: 1, py: { xs: 3, sm: 4 } }}
         >
-          <SepushPullsTab refreshTrigger={issuesRefreshTick} />
+          <SepushPullsTab
+            refreshTrigger={issuesRefreshTick}
+            allNotes={notes}
+            allRuns={runs}
+          />
         </Container>
       )}
 

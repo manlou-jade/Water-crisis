@@ -80,7 +80,7 @@ export function TrendChart({
 
         {data.length === 0 ? (
           <Typography variant="body2" sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>
-            No notes in this period yet. Trends build up as days of data accumulate.
+            No supply reports in this period yet. Trends build up as days of data accumulate.
           </Typography>
         ) : (
           <>
@@ -127,7 +127,7 @@ export function TrendChart({
                               fontVariantNumeric: 'tabular-nums',
                             }}
                           >
-                            {item.count} {item.count === 1 ? 'note' : 'notes'}
+                            {item.count} {item.count === 1 ? 'supply report' : 'supply reports'}
                           </Typography>
                           {item.officialCount > 0 && (
                             <Typography

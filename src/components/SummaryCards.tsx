@@ -133,11 +133,11 @@ export function SummaryCards({
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 6, lg: 3 }}>
           <StatCard
-            title={supplyOnly ? 'Supply-related notes' : 'All notes in period'}
+            title={supplyOnly ? 'Supply outage reports' : 'All area reports'}
             value={supplyOnly ? stats.supplyNotesCount : stats.matchingNotesCount}
             subtitle={
               supplyOnly
-                ? 'Deduplicated across suburbs'
+                ? 'SePush reports (no water / pressure)'
                 : `${stats.supplyNotesCount} water-supply related`
             }
             Icon={WaterDropOutlined}
@@ -148,12 +148,12 @@ export function SummaryCards({
 
         <Grid size={{ xs: 6, lg: 3 }}>
           <StatCard
-            title="Suburbs with notes"
+            title="Affected suburbs"
             value={stats.suburbsWithNotesCount}
             subtitle={
               stats.totalTrackedSuburbs > 0
                 ? `Out of ${stats.totalTrackedSuburbs} tracked`
-                : 'At least 1 note in period'
+                : 'At least 1 report in period'
             }
             Icon={LocationCityOutlined}
             iconBg="#E6F4F1"
@@ -190,8 +190,8 @@ export function SummaryCards({
             value={stats.officialMentionShare !== null ? `${stats.officialMentionShare}%` : '—'}
             subtitle={
               stats.matchingNotesCount > 0
-                ? `${stats.officialMentionCount} of ${stats.matchingNotesCount} notes`
-                : 'No notes in period'
+                ? `${stats.officialMentionCount} of ${stats.matchingNotesCount} reports`
+                : 'No reports in period'
             }
             Icon={CampaignOutlined}
             iconBg="#FFF5CC"

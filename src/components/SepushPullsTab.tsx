@@ -24,7 +24,58 @@ import KeyRounded from '@mui/icons-material/KeyRounded';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { PULLS_CSV_URL, RUNS_CSV_URL } from '../config.js';
+import type { NoteRow, RunRow } from '../types/water';
 import { formatJHBDateTime, parseIsoTimestamp } from '../utils/time';
+
+const ADMIN_RETENTION_DAYS = 365;
+const ALL_NOTES_ARCHIVE_KEY = 'waterwatch_all_sepush_notes_1yr_v1';
+
+function isWithinDays(isoString: string | null | undefined, days: number, nowMs: number): boolean {
+  if (!isoString) return false;
+  const dt = parseIsoTimestamp(isoString);
+  if (!dt) return false;
+  return dt.getTime() >= nowMs - days * 86400000;
+}
+
+function mergeAllNotesArchive(incoming: NoteRow[]): NoteRow[] {
+  let existing: NoteRow[] = [];
+  try {
+    const raw = window.localStorage.getItem(ALL_NOTES_ARCHIVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) existing = parsed as NoteRow[];
+    }
+  } catch {
+    existing = [];
+  }
+
+  const nowMs = Date.now();
+  const byKey = new Map<string, NoteRow>();
+  for (const n of existing) {
+    if (n && isWithinDays(n.created, ADMIN_RETENTION_DAYS, nowMs)) {
+      byKey.set(`${n.suburb}|${n.created}|${n.body}`, n);
+    }
+  }
+  for (const n of incoming) {
+    if (n && isWithinDays(n.created, ADMIN_RETENTION_DAYS, nowMs)) {
+      byKey.set(`${n.suburb}|${n.created}|${n.body}`, n);
+    }
+  }
+
+  const merged = Array.from(byKey.values()).sort((a, b) => {
+    const ta = parseIsoTimestamp(a.created)?.getTime() ?? 0;
+    const tb = parseIsoTimestamp(b.created)?.getTime() ?? 0;
+    return tb - ta;
+  });
+
+  try {
+    window.localStorage.setItem(ALL_NOTES_ARCHIVE_KEY, JSON.stringify(merged));
+  } catch {
+    // Ignore storage quota errors
+  }
+
+  return merged;
+}
 
 export interface SepushPullRow {
   pulled_at: string;
@@ -263,12 +314,42 @@ function StatusPill({ status }: { status: string }) {
   );
 }
 
-export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number }) {
+export function SepushPullsTab({
+  refreshTrigger = 0,
+  allNotes = [],
+  allRuns = [],
+}: {
+  refreshTrigger?: number;
+  allNotes?: NoteRow[];
+  allRuns?: RunRow[];
+}) {
   const [rows, setRows] = useState<SepushPullRow[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [derivedNotice, setDerivedNotice] = useState<boolean>(false);
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [archivedNotes1Yr, setArchivedNotes1Yr] = useState<NoteRow[]>([]);
+
+  useEffect(() => {
+    const merged = mergeAllNotesArchive(allNotes);
+    setArchivedNotes1Yr(merged);
+  }, [allNotes]);
+
+  const exportableNotes1Yr = useMemo(() => {
+    const nowMs = Date.now();
+    const source = archivedNotes1Yr.length > 0 ? archivedNotes1Yr : allNotes;
+    return source.filter((n) => isWithinDays(n.created, ADMIN_RETENTION_DAYS, nowMs));
+  }, [archivedNotes1Yr, allNotes]);
+
+  const exportableRuns1Yr = useMemo(() => {
+    const nowMs = Date.now();
+    return allRuns.filter((r) => isWithinDays(r.fetched_at, ADMIN_RETENTION_DAYS, nowMs));
+  }, [allRuns]);
+
+  const exportablePulls1Yr = useMemo(() => {
+    const nowMs = Date.now();
+    return rows.filter((r) => isWithinDays(r.pulled_at, ADMIN_RETENTION_DAYS, nowMs));
+  }, [rows]);
 
   const fetchPulls = useCallback(async () => {
     setLoading(true);
@@ -365,8 +446,22 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
     return rows.filter((r) => getStatusCategory(r.status) === statusFilter);
   }, [rows, statusFilter]);
 
+  const downloadCsv = (filename: string, dataRows: Array<Record<string, unknown>>) => {
+    const csv = Papa.unparse(dataRows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const handleExportPullsCsv = () => {
-    const exportRows = filteredRows.map((row) => ({
+    const source = statusFilter === 'All' ? exportablePulls1Yr : filteredRows;
+    const exportRows = source.map((row) => ({
       'Pull Date & Time (SAST)': formatJHBDateTime(row.pulled_at),
       'Pulled At (UTC)': row.pulled_at,
       Status: row.status,
@@ -378,16 +473,35 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
       Details: row.details,
     }));
 
-    const csv = Papa.unparse(exportRows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', 'sepush_api_pulls_report.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCsv('sepush_api_pulls_1yr.csv', exportRows);
+  };
+
+  const handleExportAllNotesCsv = () => {
+    const exportRows = exportableNotes1Yr.map((n) => ({
+      'Created (SAST)': formatJHBDateTime(n.created),
+      'Created (ISO)': n.created,
+      'Last Active (SAST)': formatJHBDateTime(n.last_active),
+      Suburb: n.suburb,
+      Ward: n.ward,
+      'Supply Related': n.supply_issue ? 'Yes' : 'No',
+      'Source Type': n.source_type,
+      Streets: n.streets.join(' | '),
+      Infrastructure: n.infrastructure.join(' | '),
+      'Report Text': n.body,
+    }));
+    downloadCsv('sepush_all_reports_1yr.csv', exportRows);
+  };
+
+  const handleExportAllRunsCsv = () => {
+    const exportRows = exportableRuns1Yr.map((r) => ({
+      'Fetched (SAST)': formatJHBDateTime(r.fetched_at),
+      'Fetched (ISO)': r.fetched_at,
+      Suburb: r.suburb,
+      Ward: r.ward,
+      Health: r.health,
+      'Active Reports': r.current_reports ?? '',
+    }));
+    downloadCsv('suburb_status_runs_1yr.csv', exportRows);
   };
 
   if (loading) {
@@ -467,6 +581,61 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
               : 'Check GitHub Actions collector logs and SEP_TOKEN secret.')}
         </Alert>
       )}
+
+      <Card component="section" aria-label="1-Year Admin CSV Exports">
+        <CardContent
+          sx={{
+            p: { xs: 2.25, sm: 2.5 },
+            display: 'flex',
+            flexDirection: { xs: 'column', md: 'row' },
+            alignItems: { xs: 'flex-start', md: 'center' },
+            justifyContent: 'space-between',
+            gap: 2,
+          }}
+        >
+          <Box>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
+              Admin CSV Exports (Up to 1 Year)
+            </Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
+              Download complete historical data from the last 365 days — including raw SePush
+              community &amp; official reports, suburb health checks, and API pull logs.
+            </Typography>
+          </Box>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<DownloadRounded />}
+              onClick={handleExportAllNotesCsv}
+              disabled={exportableNotes1Yr.length === 0}
+              sx={{ minHeight: 38, whiteSpace: 'nowrap' }}
+            >
+              All SePush Reports ({exportableNotes1Yr.length})
+            </Button>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<DownloadRounded />}
+              onClick={handleExportAllRunsCsv}
+              disabled={exportableRuns1Yr.length === 0}
+              sx={{ minHeight: 38, whiteSpace: 'nowrap' }}
+            >
+              Suburb Status History ({exportableRuns1Yr.length})
+            </Button>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<DownloadRounded />}
+              onClick={handleExportPullsCsv}
+              disabled={exportablePulls1Yr.length === 0}
+              sx={{ minHeight: 38, whiteSpace: 'nowrap' }}
+            >
+              Pull Log ({exportablePulls1Yr.length})
+            </Button>
+          </Box>
+        </CardContent>
+      </Card>
 
       <Box component="section" aria-label="SePush pull summary">
         <Grid container spacing={2.5}>

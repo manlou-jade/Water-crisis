@@ -1290,6 +1290,52 @@ export function ReportedIssuesTab({
     }
   };
 
+  const exportableIssues1Yr = useMemo(() => {
+    const cutoffMs = Date.now() - 365 * 86400000;
+    return rows.filter((r) => {
+      const dt = parseReportTimestamp(r.report_date, r.report_time);
+      return dt ? dt.getTime() >= cutoffMs : true;
+    });
+  }, [rows]);
+
+  const handleExportIssues1YrCsv = () => {
+    const now = new Date();
+    const exportRows = exportableIssues1Yr.map((r) => {
+      const status = normalizeStatusValue(r.status);
+      const tracking = getDaysTrackingInfo(r, status, now);
+      return {
+        Date: r.report_date ?? '',
+        Time: r.report_time ?? '',
+        Name: r.full_name ?? '',
+        Initials: deriveInitials(r.resident_initials, r.full_name) ?? '',
+        Address: r.address ?? '',
+        'Contact no.': r.contact_no ?? '',
+        'Ref no.': r.ref_no ?? '',
+        'Meter no.': r.meter_no ?? '',
+        Category: normalizeCategoryValue(r.category, r.details ?? ''),
+        'Details of issue': r.details ?? '',
+        Status: status,
+        'Site Visit Date/Time': r.site_visit_datetime
+          ? formatDateTimeDisplay(r.site_visit_datetime)
+          : '',
+        'Resolved Date/Time': r.resolved_at ? formatDateTimeDisplay(r.resolved_at) : '',
+        'Days Tracking': tracking.primaryText,
+        Notes: r.committee_notes ?? '',
+      };
+    });
+
+    const csv = Papa.unparse(exportRows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'jw_cp_reported_issues_1yr.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const summary = useMemo(() => {
     const now = new Date();
     const total = rows.length;
@@ -1480,15 +1526,27 @@ export function ReportedIssuesTab({
                 </Box>
               </Box>
 
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<DownloadRounded />}
-                onClick={downloadCsvTemplate}
-                sx={{ whiteSpace: 'nowrap' }}
-              >
-                Download CSV Template
-              </Button>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<DownloadRounded />}
+                  onClick={downloadCsvTemplate}
+                  sx={{ whiteSpace: 'nowrap' }}
+                >
+                  Download CSV Template
+                </Button>
+                <Button
+                  variant="contained"
+                  size="small"
+                  startIcon={<DownloadRounded />}
+                  onClick={handleExportIssues1YrCsv}
+                  disabled={exportableIssues1Yr.length === 0}
+                  sx={{ whiteSpace: 'nowrap' }}
+                >
+                  Export 1-Year CSV ({exportableIssues1Yr.length})
+                </Button>
+              </Box>
             </Box>
 
             <Box sx={{ borderBottom: '1px solid rgba(145, 158, 171, 0.14)', px: { xs: 1, sm: 2 } }}>

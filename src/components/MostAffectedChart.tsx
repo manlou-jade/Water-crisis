@@ -46,7 +46,8 @@ export function MostAffectedChart({
               Most affected suburbs
             </Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
-              Notes per suburb in the selected period. Tap any bar to filter.
+              Unique SePush supply &amp; outage reports per suburb. Tap any suburb bar to view
+              its linked Official City of Johannesburg Outage Alerts below.
             </Typography>
           </Box>
           {selectedSuburb !== 'all' && (
@@ -63,7 +64,7 @@ export function MostAffectedChart({
 
         {data.length === 0 ? (
           <Typography variant="body2" sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>
-            No notes recorded for this ward and time period.
+            No supply reports recorded for this ward and time period.
           </Typography>
         ) : (
           <Box sx={{ width: '100%', height: chartHeight }}>
@@ -116,7 +117,8 @@ export function MostAffectedChart({
                             fontVariantNumeric: 'tabular-nums',
                           }}
                         >
-                          {item.count} {item.count === 1 ? 'note' : 'notes'} (Ward {item.ward})
+                          {item.count} {item.count === 1 ? 'supply report' : 'supply reports'}{' '}
+                          (Ward {item.ward})
                         </Typography>
                         {item.officialCount > 0 && (
                           <Typography
@@ -124,12 +126,20 @@ export function MostAffectedChart({
                             sx={{
                               color: 'primary.main',
                               display: 'block',
+                              fontWeight: 600,
                               fontVariantNumeric: 'tabular-nums',
                             }}
                           >
-                            {item.officialCount} with official mention
+                            {item.officialCount} official CoJ / JW{' '}
+                            {item.officialCount === 1 ? 'alert' : 'alerts'}
                           </Typography>
                         )}
+                        <Typography
+                          variant="caption"
+                          sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}
+                        >
+                          Tap bar to view linked Official Alerts
+                        </Typography>
                       </Box>
                     );
                   }}

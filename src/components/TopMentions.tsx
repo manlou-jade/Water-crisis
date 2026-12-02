@@ -22,9 +22,10 @@ function MentionColumn({
   subtitle: string;
   items: MentionCount[];
   emptyText: string;
-  onSelectTerm: (term: string) => void;
+  onSelectTerm?: (term: string) => void;
 }) {
   const maxCount = Math.max(1, ...items.map((i) => i.count));
+  const interactive = Boolean(onSelectTerm);
 
   return (
     <Card sx={{ height: '100%' }}>
@@ -50,10 +51,10 @@ function MentionColumn({
               return (
                 <Box component="li" key={item.name}>
                   <Box
-                    component="button"
-                    type="button"
-                    onClick={() => onSelectTerm(item.name)}
-                    title={`Filter latest notes by "${item.name}"`}
+                    component={interactive ? 'button' : 'div'}
+                    type={interactive ? 'button' : undefined}
+                    onClick={interactive && onSelectTerm ? () => onSelectTerm(item.name) : undefined}
+                    title={interactive ? `Filter official alerts by "${item.name}"` : undefined}
                     sx={{
                       position: 'relative',
                       width: '100%',
@@ -69,10 +70,14 @@ function MentionColumn({
                       justifyContent: 'space-between',
                       gap: 1.5,
                       textAlign: 'left',
-                      cursor: 'pointer',
-                      '&:hover': {
-                        borderColor: '#0068A8',
-                      },
+                      cursor: interactive ? 'pointer' : 'default',
+                      ...(interactive
+                        ? {
+                            '&:hover': {
+                              borderColor: '#0068A8',
+                            },
+                          }
+                        : {}),
                     }}
                   >
                     <Box
@@ -142,16 +147,15 @@ export function TopMentions({ streets, infrastructure, onFilterByTerm }: TopMent
         <Grid size={{ xs: 12, md: 6 }}>
           <MentionColumn
             title="Most mentioned streets"
-            subtitle="Top 10 streets detected in notes for current filters. Tap a name to search notes."
+            subtitle="Top 10 streets mentioned across unique SePush reports (deduplicated across suburbs)."
             items={streets}
-            emptyText="No street names detected in notes for these filters."
-            onSelectTerm={onFilterByTerm}
+            emptyText="No street names detected in reports for these filters."
           />
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <MentionColumn
             title="Most mentioned reservoirs & towers"
-            subtitle="Top 10 reservoirs, towers, or pump stations detected. Tap a name to search notes."
+            subtitle="Top 10 reservoirs, towers, or substations mentioned. Tap a name to filter Official Alerts."
             items={infrastructure}
             emptyText="No reservoir, tower, or pump station names detected for these filters."
             onSelectTerm={onFilterByTerm}

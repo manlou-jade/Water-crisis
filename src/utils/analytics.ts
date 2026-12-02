@@ -205,15 +205,30 @@ export function filterNotes(
   });
 }
 
+function normalizeNoteBody(body: string): string {
+  return body.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 export function deduplicateNotes(notes: NoteRow[]): DeduplicatedNote[] {
-  const map = new Map<string, DeduplicatedNote>();
+  const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+  const bucketsByBody = new Map<string, DeduplicatedNote[]>();
 
   for (const n of notes) {
-    const key = `${n.created}::${n.body}`;
-    const existing = map.get(key);
-    if (!existing) {
-      map.set(key, {
-        key,
+    const normBody = normalizeNoteBody(n.body);
+    const dt = parseIsoTimestamp(n.created);
+    const ms = dt ? dt.getTime() : null;
+
+    const candidates = bucketsByBody.get(normBody) ?? [];
+    let match = candidates.find((existing) => {
+      if (ms === null) return existing.created === n.created;
+      const exDt = parseIsoTimestamp(existing.created);
+      if (!exDt) return false;
+      return Math.abs(exDt.getTime() - ms) <= SIX_HOURS_MS;
+    });
+
+    if (!match) {
+      match = {
+        key: `${n.created}::${normBody}`,
         suburbs: n.suburb ? [n.suburb] : [],
         wards: n.ward ? [n.ward] : [],
         created: n.created,
@@ -223,30 +238,34 @@ export function deduplicateNotes(notes: NoteRow[]): DeduplicatedNote[] {
         infrastructure: [...n.infrastructure],
         supply_issue: n.supply_issue,
         source_type: n.source_type,
-      });
+      };
+      candidates.push(match);
+      bucketsByBody.set(normBody, candidates);
     } else {
-      if (n.suburb && !existing.suburbs.includes(n.suburb)) {
-        existing.suburbs.push(n.suburb);
+      if (n.suburb && !match.suburbs.includes(n.suburb)) {
+        match.suburbs.push(n.suburb);
       }
-      if (n.ward && !existing.wards.includes(n.ward)) {
-        existing.wards.push(n.ward);
+      if (n.ward && !match.wards.includes(n.ward)) {
+        match.wards.push(n.ward);
       }
       for (const s of n.streets) {
-        if (!existing.streets.includes(s)) existing.streets.push(s);
+        if (!match.streets.includes(s)) match.streets.push(s);
       }
       for (const inf of n.infrastructure) {
-        if (!existing.infrastructure.includes(inf)) existing.infrastructure.push(inf);
+        if (!match.infrastructure.includes(inf)) match.infrastructure.push(inf);
       }
-      if (n.supply_issue === 1) existing.supply_issue = 1;
-      if (n.source_type === 'official_mention') existing.source_type = 'official_mention';
+      if (n.supply_issue === 1) match.supply_issue = 1;
+      if (n.source_type === 'official_mention') match.source_type = 'official_mention';
     }
   }
 
-  return Array.from(map.values()).sort((a, b) => {
-    const ta = parseIsoTimestamp(a.created)?.getTime() ?? 0;
-    const tb = parseIsoTimestamp(b.created)?.getTime() ?? 0;
-    return tb - ta;
-  });
+  return Array.from(bucketsByBody.values())
+    .flat()
+    .sort((a, b) => {
+      const ta = parseIsoTimestamp(a.created)?.getTime() ?? 0;
+      const tb = parseIsoTimestamp(b.created)?.getTime() ?? 0;
+      return tb - ta;
+    });
 }
 
 export function computeSummaryStats(
@@ -311,7 +330,9 @@ export function computeMostAffectedSuburbs(
 
   for (const n of wardFiltered) {
     if (!n.suburb) continue;
-    const key = `${n.created}::${n.body}`;
+    const dt = parseIsoTimestamp(n.created);
+    const dayKey = dt ? getDayKeyJHB(dt) : n.created;
+    const key = `${dayKey}::${normalizeNoteBody(n.body)}`;
     let entry = bySuburb.get(n.suburb);
     if (!entry) {
       entry = { ward: n.ward, seenKeys: new Set(), count: 0, officialCount: 0 };
@@ -526,9 +547,7 @@ export function filterOfficialOutageAlerts(
   daysLimit: number | null,
   now: Date = new Date()
 ): DeduplicatedNote[] {
-  const wardAndSuburbMatched = allNotes.filter((n) => {
-    if (!matchesWard(n.ward, wardFilter)) return false;
-    if (suburbFilter !== 'all' && n.suburb !== suburbFilter) return false;
+  const withinWindow = allNotes.filter((n) => {
     const dt = parseIsoTimestamp(n.created);
     if (!dt) return false;
     if (daysLimit !== null && dt.getTime() < now.getTime() - daysLimit * 86400000) {
@@ -537,7 +556,22 @@ export function filterOfficialOutageAlerts(
     return true;
   });
 
-  const deduped = deduplicateNotes(wardAndSuburbMatched);
-  return deduped.filter((note) => isOfficialCojOutageNote(note));
+  const dedupedOfficial = deduplicateNotes(withinWindow).filter((note) =>
+    isOfficialCojOutageNote(note)
+  );
+
+  return dedupedOfficial.filter((note) => {
+    if (wardFilter !== 'all') {
+      const matchesW = note.wards.some((w) => matchesWard(w, wardFilter));
+      if (!matchesW) return false;
+    }
+    if (suburbFilter !== 'all') {
+      const lowerSuburb = suburbFilter.toLowerCase();
+      const matchesSuburb =
+        note.suburbs.includes(suburbFilter) || note.body.toLowerCase().includes(lowerSuburb);
+      if (!matchesSuburb) return false;
+    }
+    return true;
+  });
 }
 
