@@ -1,0 +1,268 @@
+{
+  "Mondeor": {
+    "ward": "54",
+    "terms": [
+      "Mondeor"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Suideroord": {
+    "ward": "54",
+    "terms": [
+      "Suideroord"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Winchester Hills": {
+    "ward": "54/55",
+    "terms": [
+      "Winchester Hills"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Crown Gardens": {
+    "ward": "54",
+    "terms": [
+      "Crown Gardens"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Ridgeway": {
+    "ward": "54",
+    "terms": [
+      "Ridgeway"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Ormonde": {
+    "ward": "54",
+    "terms": [
+      "Ormonde"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Evans Park": {
+    "ward": "54",
+    "terms": [
+      "Evans Park"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Booysens Reserve": {
+    "ward": "54",
+    "terms": [
+      "Booysens Reserve"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Booysens": {
+    "ward": "54",
+    "terms": [
+      "Booysens"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Theta": {
+    "ward": "54",
+    "terms": [
+      "Theta",
+      "Thetha"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Xavier Reef": {
+    "ward": "54/55",
+    "terms": [
+      "Xavier Reef",
+      "Xavier"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Kibler Park": {
+    "ward": "54",
+    "terms": [
+      "Kibler Park"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Robertsham": {
+    "ward": "55",
+    "terms": [
+      "Robertsham"
+    ],
+    "area_id": "za_gt_jhb_robertsham_nhxo",
+    "status": "ok",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Chrisville": {
+    "ward": "55",
+    "terms": [
+      "Chrisville"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Haddon": {
+    "ward": "55",
+    "terms": [
+      "Haddon"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Lindberg Park": {
+    "ward": "55",
+    "terms": [
+      "Lindberg Park"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Gillview": {
+    "ward": "55",
+    "terms": [
+      "Gillview"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Turf Club": {
+    "ward": "55",
+    "terms": [
+      "Turf Club"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Turffontein": {
+    "ward": "55",
+    "terms": [
+      "Turffontein"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "West Turffontein": {
+    "ward": "55",
+    "terms": [
+      "West Turffontein"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Forest Hill": {
+    "ward": "55",
+    "terms": [
+      "Forest Hill"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Bellavista": {
+    "ward": "55",
+    "terms": [
+      "Bellavista"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Kenilworth": {
+    "ward": "55",
+    "terms": [
+      "Kenilworth"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  },
+  "Towerby": {
+    "ward": "55",
+    "terms": [
+      "Towerby"
+    ],
+    "area_id": null,
+    "status": "unresolved",
+    "tried": 0,
+    "candidates": [],
+    "last_collected": null
+  }
+}
