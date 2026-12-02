@@ -484,23 +484,44 @@ function getRowKey(row: ReportedIssueRow, idx: number): string {
   return String(row.id ?? row.ref_no ?? `row-${idx}`);
 }
 
+function deriveInitials(
+  residentInitials?: string | null,
+  fullName?: string | null
+): string | null {
+  const existing = String(residentInitials ?? '').trim();
+  if (existing) return existing;
+
+  const rawName = String(fullName ?? '').trim();
+  if (!rawName) return null;
+
+  const letters = rawName
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part.replace(/[^a-zA-Z]/g, ''))
+    .filter(Boolean)
+    .map((part) => part[0].toUpperCase());
+
+  if (letters.length === 0) return null;
+  return `${letters.join('.')}.`;
+}
+
 function sanitizePublicRow(row: ReportedIssueRow): ReportedIssueRow {
   return {
     id: row.id,
     report_date: row.report_date,
     report_time: row.report_time,
+    resident_initials: deriveInitials(row.resident_initials, row.full_name),
     address: row.address,
+    ref_no: row.ref_no ?? null,
     category: row.category,
     details: row.details,
     status: row.status,
     site_visit_datetime: row.site_visit_datetime,
     resolved_at: row.resolved_at,
     committee_notes: null,
-    resident_initials: null,
     full_name: null,
     masked_contact: null,
     contact_no: null,
-    ref_no: null,
     masked_meter: null,
     meter_no: null,
   };
@@ -628,6 +649,14 @@ function downloadCsvTemplate() {
 async function saveReportedIssueRecords(records: Record<string, string | null>[]) {
   if (records.length === 0) return;
 
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new Error('Your admin session has expired. Please sign out and sign in again.');
+  }
+
   const { error: upsertError } = await supabase
     .from('reported_issues')
     .upsert(records, { onConflict: 'ref_no' });
@@ -636,6 +665,12 @@ async function saveReportedIssueRecords(records: Record<string, string | null>[]
 
   const msg = upsertError.message || '';
   const code = (upsertError as { code?: string }).code || '';
+  if (code === '42501' || /permission denied/i.test(msg)) {
+    throw new Error(
+      `${msg}. Run the Supabase SQL grant/RLS policy for the "authenticated" role on public.reported_issues.`
+    );
+  }
+
   const isMissingConstraint =
     code === '42P10' ||
     /no unique or exclusion constraint matching the on conflict/i.test(msg);
@@ -1328,18 +1363,18 @@ export function ReportedIssuesTab({
         const publicFields = [
           row.report_date,
           row.report_time,
+          row.resident_initials,
           row.address,
+          row.ref_no,
           row.category,
           row.details,
           row.status,
         ];
         const adminOnlyFields = isAdmin
           ? [
-              row.resident_initials,
               row.full_name,
               row.masked_contact,
               row.contact_no,
-              row.ref_no,
               row.masked_meter,
               row.meter_no,
               row.committee_notes,
@@ -1388,9 +1423,9 @@ export function ReportedIssuesTab({
                   POPIA-Aligned Public Register
                 </Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
-                  Only the date, time, address, issue details, status, and days tracking are shown
-                  publicly. Resident names, contact numbers, meter numbers, and reference numbers are
-                  restricted to committee admins.
+                  Only the date, time, reporter initials, address, reference number, issue details,
+                  status, and days tracking are shown publicly. Full resident names, contact
+                  numbers, meter numbers, and internal notes are restricted to committee admins.
                 </Typography>
               </Box>
             </Box>
@@ -2016,7 +2051,7 @@ export function ReportedIssuesTab({
                 placeholder={
                   isAdmin
                     ? 'Search address, name, ref no., details...'
-                    : 'Search address, issue details...'
+                    : 'Search address, ref no., initials, issue details...'
                 }
                 sx={{ width: { xs: '100%', lg: 320 } }}
                 slotProps={{
@@ -2117,26 +2152,26 @@ export function ReportedIssuesTab({
               <Table
                 size="small"
                 aria-label="Reported issues table"
-                sx={{ minWidth: isAdmin ? 1520 : 880 }}
+                sx={{ minWidth: isAdmin ? 1520 : 1020 }}
               >
                 <TableHead>
                   <TableRow sx={{ bgcolor: '#F4F6F8' }}>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Date</TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Time</TableCell>
-                    {isAdmin && (
-                      <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Name</TableCell>
-                    )}
+                    <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                      {isAdmin ? 'Name' : 'Initials'}
+                    </TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Address</TableCell>
                     {isAdmin && (
-                      <>
-                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                          Contact No.
-                        </TableCell>
-                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Ref No.</TableCell>
-                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                          Meter No.
-                        </TableCell>
-                      </>
+                      <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        Contact No.
+                      </TableCell>
+                    )}
+                    <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Ref No.</TableCell>
+                    {isAdmin && (
+                      <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        Meter No.
+                      </TableCell>
                     )}
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Category</TableCell>
                     <TableCell sx={{ fontWeight: 700, minWidth: 240 }}>Details of Issue</TableCell>
@@ -2223,36 +2258,40 @@ export function ReportedIssuesTab({
                           {formatTimeDisplay(row.report_time)}
                         </TableCell>
 
-                        {isAdmin && (
-                          <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
-                            {row.full_name || row.resident_initials || '—'}
-                          </TableCell>
-                        )}
+                        <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
+                          {isAdmin
+                            ? row.full_name ||
+                              deriveInitials(row.resident_initials, row.full_name) ||
+                              '—'
+                            : deriveInitials(row.resident_initials, row.full_name) || '—'}
+                        </TableCell>
 
                         <TableCell sx={{ minWidth: 170 }}>{row.address || '—'}</TableCell>
 
                         {isAdmin && (
-                          <>
-                            <TableCell
-                              sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
-                            >
-                              {row.contact_no || row.masked_contact || '—'}
-                            </TableCell>
-                            <TableCell
-                              sx={{
-                                whiteSpace: 'nowrap',
-                                fontVariantNumeric: 'tabular-nums',
-                                fontWeight: 600,
-                              }}
-                            >
-                              {row.ref_no || '—'}
-                            </TableCell>
-                            <TableCell
-                              sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
-                            >
-                              {row.meter_no || row.masked_meter || '—'}
-                            </TableCell>
-                          </>
+                          <TableCell
+                            sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {row.contact_no || row.masked_contact || '—'}
+                          </TableCell>
+                        )}
+
+                        <TableCell
+                          sx={{
+                            whiteSpace: 'nowrap',
+                            fontVariantNumeric: 'tabular-nums',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {row.ref_no || '—'}
+                        </TableCell>
+
+                        {isAdmin && (
+                          <TableCell
+                            sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {row.meter_no || row.masked_meter || '—'}
+                          </TableCell>
                         )}
 
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
