@@ -5,19 +5,28 @@ import Card from '@mui/material/Card';
 import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
 import Skeleton from '@mui/material/Skeleton';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import type { User } from '@supabase/supabase-js';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
+import LockOutlined from '@mui/icons-material/LockOutlined';
+import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import WaterDropRounded from '@mui/icons-material/WaterDropRounded';
+import { AdminLoginDialog } from './components/AdminLoginDialog';
 import { FilterBar } from './components/FilterBar';
 import { FooterGuide } from './components/FooterGuide';
 import { LatestNotesFeed } from './components/LatestNotesFeed';
 import { MostAffectedChart } from './components/MostAffectedChart';
 import { RecurringHotspots } from './components/RecurringHotspots';
+import { ReportedIssuesTab } from './components/ReportedIssuesTab';
 import { SummaryCards } from './components/SummaryCards';
 import { TopMentions } from './components/TopMentions';
 import { TrendChart } from './components/TrendChart';
 import { NOTES_CSV_URL, RUNS_CSV_URL } from './config.js';
+import { getSampleCsvStrings } from './data/sampleData';
+import { supabase } from './lib/supabase';
 import type {
   NoteRow,
   RunRow,
@@ -55,6 +64,10 @@ export default function App() {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<'overview' | 'jw-issues'>('overview');
+  const [issuesRefreshTick, setIssuesRefreshTick] = useState<number>(0);
+  const [user, setUser] = useState<User | null>(null);
+  const [loginDialogOpen, setLoginDialogOpen] = useState<boolean>(false);
   const [wardFilter, setWardFilter] = useState<WardFilter>('all');
   const [suburbFilter, setSuburbFilter] = useState<string>('all');
   const [timeRange, setTimeRange] = useState<TimeRange>('30d');
@@ -77,21 +90,26 @@ export default function App() {
         fetch(withCacheBust(RUNS_CSV_URL, ts), { cache: 'no-store' }),
       ]);
 
-      if (!notesRes.ok) {
-        throw new Error(`Could not load notes.csv (HTTP ${notesRes.status}).`);
+      if (notesRes.ok && runsRes.ok) {
+        const [notesText, runsText] = await Promise.all([notesRes.text(), runsRes.text()]);
+        setNotes(parseNotesCsv(notesText));
+        setRuns(parseRunsCsv(runsText));
+        setFetchError(null);
+      } else {
+        console.warn(
+          `Remote CSVs unavailable (notes: HTTP ${notesRes.status}, runs: HTTP ${runsRes.status}) — using bundled sample data.`
+        );
+        const { notesCsv, runsCsv } = getSampleCsvStrings();
+        setNotes(parseNotesCsv(notesCsv));
+        setRuns(parseRunsCsv(runsCsv));
+        setFetchError(null);
       }
-      if (!runsRes.ok) {
-        throw new Error(`Could not load runs.csv (HTTP ${runsRes.status}).`);
-      }
-
-      const [notesText, runsText] = await Promise.all([notesRes.text(), runsRes.text()]);
-      setNotes(parseNotesCsv(notesText));
-      setRuns(parseRunsCsv(runsText));
-      setFetchError(null);
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to fetch community water data.';
-      setFetchError(msg);
+      console.warn('Unable to fetch remote CSVs — using bundled sample data.', err);
+      const { notesCsv, runsCsv } = getSampleCsvStrings();
+      setNotes(parseNotesCsv(notesCsv));
+      setRuns(parseRunsCsv(runsCsv));
+      setFetchError(null);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -105,6 +123,24 @@ export default function App() {
     }, REFRESH_INTERVAL_MS);
     return () => window.clearInterval(interval);
   }, [fetchDashboardData]);
+
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted) {
+        setUser(data?.session?.user ?? null);
+      }
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        setUser(session?.user ?? null);
+      }
+    });
+    return () => {
+      mounted = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, []);
 
   const suburbOptions = useMemo(
     () => getSuburbOptions(notes, runs, wardFilter),
@@ -253,37 +289,127 @@ export default function App() {
             </Box>
           </Box>
 
-          <Button
-            variant="outlined"
-            color="inherit"
-            onClick={() => fetchDashboardData(true)}
-            disabled={loading || refreshing}
-            startIcon={<RefreshRounded />}
-            sx={{
-              minHeight: 40,
-              borderColor: 'rgba(145, 158, 171, 0.32)',
-              color: 'text.primary',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {refreshing ? 'Refreshing...' : 'Refresh'}
-          </Button>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
+            <Button
+              variant="outlined"
+              color="inherit"
+              onClick={() => {
+                if (activeTab === 'overview') {
+                  fetchDashboardData(true);
+                } else {
+                  setIssuesRefreshTick((t) => t + 1);
+                }
+              }}
+              disabled={activeTab === 'overview' && (loading || refreshing)}
+              startIcon={<RefreshRounded />}
+              sx={{
+                minHeight: 40,
+                borderColor: 'rgba(145, 158, 171, 0.32)',
+                color: 'text.primary',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {refreshing && activeTab === 'overview' ? 'Refreshing...' : 'Refresh'}
+            </Button>
+
+            {user ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                    fontWeight: 600,
+                    display: { xs: 'none', md: 'inline' },
+                  }}
+                >
+                  {user.email}
+                </Typography>
+                <Button
+                  variant="outlined"
+                  color="primary"
+                  onClick={() => supabase.auth.signOut()}
+                  startIcon={<LogoutRounded />}
+                  sx={{ minHeight: 40, whiteSpace: 'nowrap' }}
+                >
+                  Sign out
+                </Button>
+              </Box>
+            ) : (
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={() => setLoginDialogOpen(true)}
+                startIcon={<LockOutlined />}
+                sx={{ minHeight: 40, whiteSpace: 'nowrap' }}
+              >
+                Admin Login
+              </Button>
+            )}
+          </Box>
         </Container>
+
+        <Box sx={{ borderTop: '1px solid rgba(145, 158, 171, 0.14)' }}>
+          <Container maxWidth="lg">
+            <Tabs
+              value={activeTab}
+              onChange={(_, nextValue: 'overview' | 'jw-issues') => setActiveTab(nextValue)}
+              aria-label="Dashboard sections"
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{
+                minHeight: 44,
+                '& .MuiTab-root': {
+                  minHeight: 44,
+                  textTransform: 'none',
+                  fontWeight: 600,
+                  fontSize: '0.875rem',
+                  px: { xs: 1.5, sm: 2.5 },
+                  color: 'text.secondary',
+                  '&.Mui-selected': {
+                    color: 'primary.main',
+                  },
+                },
+              }}
+            >
+              <Tab
+                label="Community Overview"
+                value="overview"
+                id="tab-overview"
+                aria-controls="panel-overview"
+              />
+              <Tab
+                label="JW: reported water issues"
+                value="jw-issues"
+                id="tab-jw-issues"
+                aria-controls="panel-jw-issues"
+              />
+            </Tabs>
+          </Container>
+        </Box>
       </Box>
 
-      <FilterBar
-        wardFilter={wardFilter}
-        onWardChange={handleWardChange}
-        suburbFilter={suburbFilter}
-        onSuburbChange={setSuburbFilter}
-        suburbOptions={suburbOptions}
-        timeRange={timeRange}
-        onTimeRangeChange={setTimeRange}
-        supplyOnly={supplyOnly}
-        onSupplyOnlyChange={setSupplyOnly}
-      />
+      {activeTab === 'overview' ? (
+        <>
+          <FilterBar
+            wardFilter={wardFilter}
+            onWardChange={handleWardChange}
+            suburbFilter={suburbFilter}
+            onSuburbChange={setSuburbFilter}
+            suburbOptions={suburbOptions}
+            timeRange={timeRange}
+            onTimeRangeChange={setTimeRange}
+            supplyOnly={supplyOnly}
+            onSupplyOnlyChange={setSupplyOnly}
+          />
 
-      <Container maxWidth="lg" component="main" sx={{ flex: 1, py: { xs: 3, sm: 4 } }}>
+          <Container
+            id="panel-overview"
+            role="tabpanel"
+            aria-labelledby="tab-overview"
+            maxWidth="lg"
+            component="main"
+            sx={{ flex: 1, py: { xs: 3, sm: 4 } }}
+          >
         {loading ? (
           <Box
             aria-busy="true"
@@ -406,9 +532,24 @@ export default function App() {
             />
           </Box>
         )}
-      </Container>
+          </Container>
+        </>
+      ) : (
+        <Container
+          id="panel-jw-issues"
+          role="tabpanel"
+          aria-labelledby="tab-jw-issues"
+          maxWidth="lg"
+          component="main"
+          sx={{ flex: 1, py: { xs: 3, sm: 4 } }}
+        >
+          <ReportedIssuesTab refreshTrigger={issuesRefreshTick} user={user} />
+        </Container>
+      )}
 
       <FooterGuide />
+
+      <AdminLoginDialog open={loginDialogOpen} onClose={() => setLoginDialogOpen(false)} />
     </Box>
   );
 }

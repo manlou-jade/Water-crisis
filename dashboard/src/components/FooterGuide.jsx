@@ -5,10 +5,9 @@ import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
-import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import TableViewOutlined from '@mui/icons-material/TableViewOutlined';
-import { NOTES_CSV_URL, RUNS_CSV_URL, SHEET_URL } from '../config';
+import { SHEET_URL } from '../config';
 import { HealthBadge } from './HealthBadge';
 
 export function FooterGuide() {
@@ -64,84 +63,44 @@ export function FooterGuide() {
           </Grid>
         </Grid>
 
-        <Divider sx={{ my: 4 }} />
+        {hasSheetUrl && (
+          <>
+            <Divider sx={{ my: 4 }} />
 
-        {/* Raw data section */}
-        <Box component="section" aria-labelledby="raw-data-heading">
-          <Typography
-            id="raw-data-heading"
-            variant="subtitle2"
-            sx={{ fontWeight: 700, color: 'text.primary' }}
-          >
-            Raw data
-          </Typography>
-          <Box
-            sx={{
-              mt: 1.5,
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: 2,
-            }}
-          >
-            {hasSheetUrl && (
-              <Button
-                variant="outlined"
-                color="primary"
-                href={SHEET_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                startIcon={<TableViewOutlined />}
-                endIcon={<OpenInNewRounded sx={{ fontSize: 16 }} />}
-                sx={{ minHeight: 44 }}
+            {/* Raw data section */}
+            <Box component="section" aria-labelledby="raw-data-heading">
+              <Typography
+                id="raw-data-heading"
+                variant="subtitle2"
+                sx={{ fontWeight: 700, color: 'text.primary' }}
               >
-                Open raw data in Google Sheets (opens in a new tab)
-              </Button>
-            )}
-
-            <Link
-              href={NOTES_CSV_URL}
-              download="notes.csv"
-              target="_blank"
-              rel="noopener noreferrer"
-              underline="hover"
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 0.75,
-                minHeight: 44,
-                px: 1,
-                fontSize: '0.875rem',
-                fontWeight: 600,
-                color: 'primary.main',
-              }}
-            >
-              <DownloadRounded sx={{ fontSize: 18 }} aria-hidden="true" />
-              <span>Download CSV (notes.csv)</span>
-            </Link>
-
-            <Link
-              href={RUNS_CSV_URL}
-              download="runs.csv"
-              target="_blank"
-              rel="noopener noreferrer"
-              underline="hover"
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 0.75,
-                minHeight: 44,
-                px: 1,
-                fontSize: '0.875rem',
-                fontWeight: 600,
-                color: 'primary.main',
-              }}
-            >
-              <DownloadRounded sx={{ fontSize: 18 }} aria-hidden="true" />
-              <span>Download CSV (runs.csv)</span>
-            </Link>
-          </Box>
-        </Box>
+                Raw data
+              </Typography>
+              <Box
+                sx={{
+                  mt: 1.5,
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 2,
+                }}
+              >
+                <Button
+                  variant="outlined"
+                  color="primary"
+                  href={SHEET_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  startIcon={<TableViewOutlined />}
+                  endIcon={<OpenInNewRounded sx={{ fontSize: 16 }} />}
+                  sx={{ minHeight: 44 }}
+                >
+                  Open raw data in Google Sheets (opens in a new tab)
+                </Button>
+              </Box>
+            </Box>
+          </>
+        )}
 
         <Divider sx={{ my: 4 }} />
 
@@ -149,6 +108,19 @@ export function FooterGuide() {
           Counts come from community-sourced reports and notes. They show what people reported, not
           confirmed outages. Street and reservoir names are detected automatically and may contain
           errors.
+        </Typography>
+
+        <Typography variant="caption" sx={{ display: 'block', mt: 2, color: 'text.secondary' }}>
+          Made by{' '}
+          <Link
+            href="https://manlou.co.za"
+            target="_blank"
+            rel="noopener noreferrer"
+            underline="hover"
+            sx={{ fontWeight: 600, color: 'primary.main' }}
+          >
+            Manlou.co.za
+          </Link>
         </Typography>
       </Container>
     </Box>
