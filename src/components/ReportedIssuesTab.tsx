@@ -13,6 +13,8 @@ import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import Skeleton from '@mui/material/Skeleton';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -27,6 +29,7 @@ import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOu
 import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import HourglassEmptyRounded from '@mui/icons-material/HourglassEmptyRounded';
@@ -37,6 +40,7 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import { SUPER_ADMIN_EMAIL } from '../config.js';
 import { createEphemeralSupabaseClient, supabase } from '../lib/supabase';
 import { JHB_TIMEZONE } from '../utils/time';
+import { SepushPullsTab } from './SepushPullsTab';
 
 export interface ReportedIssueRow {
   id?: string | number;
@@ -437,9 +441,16 @@ export function ReportedIssuesTab({
     isAdmin &&
     (user?.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL.trim().toLowerCase();
 
+  const [adminTab, setAdminTab] = useState<'issues' | 'pulls'>('issues');
   const [rows, setRows] = useState<ReportedIssueRow[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setAdminTab('issues');
+    }
+  }, [isAdmin]);
 
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -795,62 +806,148 @@ export function ReportedIssuesTab({
   const hasActiveFilters =
     categoryFilter !== 'All' || statusFilter !== 'All' || searchQuery.trim() !== '';
 
+  const adminHeader = isAdmin ? (
+    <Card sx={{ borderRadius: 3 }}>
+      <Box
+        sx={{
+          px: { xs: 2, sm: 3 },
+          pt: 1.5,
+          pb: 1,
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1,
+          borderBottom: '1px solid rgba(145, 158, 171, 0.16)',
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <AdminPanelSettingsOutlined sx={{ color: 'primary.main', fontSize: 22 }} aria-hidden="true" />
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
+            Admin Section
+          </Typography>
+        </Box>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+          Signed in as {user?.email}
+        </Typography>
+      </Box>
+      <Tabs
+        value={adminTab}
+        onChange={(_, next: 'issues' | 'pulls') => setAdminTab(next)}
+        aria-label="Admin section tabs"
+        variant="scrollable"
+        scrollButtons="auto"
+        sx={{
+          px: { xs: 1, sm: 2 },
+          minHeight: 44,
+          '& .MuiTab-root': {
+            minHeight: 44,
+            textTransform: 'none',
+            fontWeight: 600,
+            fontSize: '0.875rem',
+          },
+        }}
+      >
+        <Tab
+          icon={<AssignmentOutlined sx={{ fontSize: 18 }} />}
+          iconPosition="start"
+          label="Reported Issues"
+          value="issues"
+          id="admin-tab-issues"
+          aria-controls="admin-panel-issues"
+        />
+        <Tab
+          icon={<CloudSyncOutlined sx={{ fontSize: 18 }} />}
+          iconPosition="start"
+          label="SePush Pulls"
+          value="pulls"
+          id="admin-tab-pulls"
+          aria-controls="admin-panel-pulls"
+        />
+      </Tabs>
+    </Card>
+  ) : null;
+
+  if (isAdmin && adminTab === 'pulls') {
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        {adminHeader}
+        <Box id="admin-panel-pulls" role="tabpanel" aria-labelledby="admin-tab-pulls">
+          <SepushPullsTab refreshTrigger={refreshTrigger} />
+        </Box>
+      </Box>
+    );
+  }
+
   if (loading) {
     return (
-      <Box
-        aria-busy="true"
-        aria-label="Loading reported water issues"
-        sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
-      >
-        <Grid container spacing={2.5}>
-          {[0, 1, 2, 3].map((i) => (
-            <Grid key={i} size={{ xs: 6, lg: 3 }}>
-              <Skeleton variant="rounded" height={116} sx={{ borderRadius: 4 }} />
-            </Grid>
-          ))}
-        </Grid>
-        <Skeleton variant="rounded" height={76} sx={{ borderRadius: 4 }} />
-        <Skeleton variant="rounded" height={340} sx={{ borderRadius: 4 }} />
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        {adminHeader}
+        <Box
+          aria-busy="true"
+          aria-label="Loading reported water issues"
+          sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
+        >
+          <Grid container spacing={2.5}>
+            {[0, 1, 2, 3].map((i) => (
+              <Grid key={i} size={{ xs: 6, lg: 3 }}>
+                <Skeleton variant="rounded" height={116} sx={{ borderRadius: 4 }} />
+              </Grid>
+            ))}
+          </Grid>
+          <Skeleton variant="rounded" height={76} sx={{ borderRadius: 4 }} />
+          <Skeleton variant="rounded" height={340} sx={{ borderRadius: 4 }} />
+        </Box>
       </Box>
     );
   }
 
   if (fetchError) {
     return (
-      <Card
-        role="alert"
-        sx={{ maxWidth: 560, mx: 'auto', my: 5, p: { xs: 3, sm: 4 }, textAlign: 'center' }}
-      >
-        <Box
-          sx={{
-            width: 48,
-            height: 48,
-            borderRadius: '50%',
-            bgcolor: '#FFE9D5',
-            color: '#C2410C',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            mx: 'auto',
-          }}
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        {adminHeader}
+        <Card
+          role="alert"
+          sx={{ maxWidth: 560, mx: 'auto', my: 5, p: { xs: 3, sm: 4 }, textAlign: 'center' }}
         >
-          <ErrorOutlineRounded sx={{ fontSize: 26 }} aria-hidden="true" />
-        </Box>
-        <Typography variant="h6" sx={{ mt: 2, color: 'text.primary' }}>
-          Unable to load reported water issues
-        </Typography>
-        <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
-          {fetchError}
-        </Typography>
-        <Button variant="contained" onClick={fetchIssues} sx={{ mt: 3, minHeight: 44, px: 3 }}>
-          Retry
-        </Button>
-      </Card>
+          <Box
+            sx={{
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              bgcolor: '#FFE9D5',
+              color: '#C2410C',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              mx: 'auto',
+            }}
+          >
+            <ErrorOutlineRounded sx={{ fontSize: 26 }} aria-hidden="true" />
+          </Box>
+          <Typography variant="h6" sx={{ mt: 2, color: 'text.primary' }}>
+            Unable to load reported water issues
+          </Typography>
+          <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+            {fetchError}
+          </Typography>
+          <Button variant="contained" onClick={fetchIssues} sx={{ mt: 3, minHeight: 44, px: 3 }}>
+            Retry
+          </Button>
+        </Card>
+      </Box>
     );
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+    <Box
+      id={isAdmin ? 'admin-panel-issues' : undefined}
+      role={isAdmin ? 'tabpanel' : undefined}
+      aria-labelledby={isAdmin ? 'admin-tab-issues' : undefined}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
+    >
+      {adminHeader}
+
       {isAdmin && (
         <Box
           component="section"
