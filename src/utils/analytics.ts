@@ -486,3 +486,58 @@ export function formatWardLabel(ward: string): string {
   }
   return `Ward ${ward}`;
 }
+
+export type OutageUtilityType = 'Water' | 'Electricity' | 'Water & Electricity';
+
+export function getOutageUtilityType(body: string): OutageUtilityType {
+  const lower = body.toLowerCase();
+  const hasWater =
+    /\b(water|pipe|burst|leak|reservoir|valve|hydrant|pressure|johannesburg water|joburg water|jw|rand water|sewer|tap|supply)\b/.test(
+      lower
+    );
+  const hasElectricity =
+    /\b(electric|electricity|power|city power|substation|transformer|outage|load\s?shedding|load\s?reduction|trip|cable|blackout|eskom)\b/.test(
+      lower
+    );
+  if (hasWater && hasElectricity) return 'Water & Electricity';
+  if (hasElectricity) return 'Electricity';
+  return 'Water';
+}
+
+export function isOfficialCojOutageNote(note: Pick<DeduplicatedNote, 'source_type' | 'body' | 'supply_issue'>): boolean {
+  if (note.source_type === 'official_mention') return true;
+  const lower = note.body.toLowerCase();
+  const mentionsOfficialEntity =
+    /\b(city of johannesburg|coj|johannesburg water|joburg water|city power|rand water|planned maintenance|maintenance shutdown|system update|outage notice|official notice)\b/.test(
+      lower
+    );
+  const mentionsOutageOrFault =
+    note.supply_issue === 1 ||
+    /\b(outage|shutdown|maintenance|no water|no power|electricity|fault|reservoir|pressure|burst|substation|transformer)\b/.test(
+      lower
+    );
+  return mentionsOfficialEntity && mentionsOutageOrFault;
+}
+
+export function filterOfficialOutageAlerts(
+  allNotes: NoteRow[],
+  wardFilter: WardFilter,
+  suburbFilter: string,
+  daysLimit: number | null,
+  now: Date = new Date()
+): DeduplicatedNote[] {
+  const wardAndSuburbMatched = allNotes.filter((n) => {
+    if (!matchesWard(n.ward, wardFilter)) return false;
+    if (suburbFilter !== 'all' && n.suburb !== suburbFilter) return false;
+    const dt = parseIsoTimestamp(n.created);
+    if (!dt) return false;
+    if (daysLimit !== null && dt.getTime() < now.getTime() - daysLimit * 86400000) {
+      return false;
+    }
+    return true;
+  });
+
+  const deduped = deduplicateNotes(wardAndSuburbMatched);
+  return deduped.filter((note) => isOfficialCojOutageNote(note));
+}
+

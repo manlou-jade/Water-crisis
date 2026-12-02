@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
 import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
 import Skeleton from '@mui/material/Skeleton';
@@ -10,7 +11,9 @@ import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import type { User } from '@supabase/supabase-js';
 import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
+import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
@@ -18,10 +21,11 @@ import WaterDropRounded from '@mui/icons-material/WaterDropRounded';
 import { AdminLoginDialog } from './components/AdminLoginDialog';
 import { FilterBar } from './components/FilterBar';
 import { FooterGuide } from './components/FooterGuide';
-import { LatestNotesFeed } from './components/LatestNotesFeed';
 import { MostAffectedChart } from './components/MostAffectedChart';
+import { OfficialOutageAlerts } from './components/OfficialOutageAlerts';
 import { RecurringHotspots } from './components/RecurringHotspots';
 import { ReportedIssuesTab } from './components/ReportedIssuesTab';
+import { SepushPullsTab } from './components/SepushPullsTab';
 import { SummaryCards } from './components/SummaryCards';
 import { TopMentions } from './components/TopMentions';
 import { TrendChart } from './components/TrendChart';
@@ -65,7 +69,7 @@ export default function App() {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'jw-issues'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'jw-issues' | 'sepush-pulls'>('overview');
   const [issuesRefreshTick, setIssuesRefreshTick] = useState<number>(0);
   const [user, setUser] = useState<User | null>(null);
   const [loginDialogOpen, setLoginDialogOpen] = useState<boolean>(false);
@@ -134,7 +138,11 @@ export default function App() {
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (mounted) {
-        setUser(session?.user ?? null);
+        const nextUser = session?.user ?? null;
+        setUser(nextUser);
+        if (!nextUser) {
+          setActiveTab((prev) => (prev === 'sepush-pulls' ? 'overview' : prev));
+        }
       }
     });
     return () => {
@@ -213,7 +221,7 @@ export default function App() {
 
   const handleFilterNotesByTerm = useCallback((term: string) => {
     setSearchQuery(term);
-    const el = document.getElementById('latest-notes');
+    const el = document.getElementById('official-alerts');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -353,7 +361,9 @@ export default function App() {
           <Container maxWidth="lg">
             <Tabs
               value={activeTab}
-              onChange={(_, nextValue: 'overview' | 'jw-issues') => setActiveTab(nextValue)}
+              onChange={(_, nextValue: 'overview' | 'jw-issues' | 'sepush-pulls') =>
+                setActiveTab(nextValue)
+              }
               aria-label="Dashboard sections"
               variant="scrollable"
               scrollButtons="auto"
@@ -384,6 +394,16 @@ export default function App() {
                 id="tab-jw-issues"
                 aria-controls="panel-jw-issues"
               />
+              {user && (
+                <Tab
+                  icon={<CloudSyncOutlined sx={{ fontSize: 18 }} />}
+                  iconPosition="start"
+                  label="SePush API Pulls (Admin)"
+                  value="sepush-pulls"
+                  id="tab-sepush-pulls"
+                  aria-controls="panel-sepush-pulls"
+                />
+              )}
             </Tabs>
           </Container>
         </Box>
@@ -415,15 +435,26 @@ export default function App() {
                     Signed in as Admin ({user.email})
                   </Typography>
                 </Box>
-                <Button
-                  size="small"
-                  variant="contained"
-                  color="primary"
-                  onClick={() => setActiveTab('jw-issues')}
-                  sx={{ minHeight: 34 }}
-                >
-                  Open CSV Upload &amp; Issue Manager
-                </Button>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    color="primary"
+                    onClick={() => setActiveTab('jw-issues')}
+                    sx={{ minHeight: 34 }}
+                  >
+                    CSV Upload &amp; Issue Manager
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="primary"
+                    onClick={() => setActiveTab('sepush-pulls')}
+                    sx={{ minHeight: 34, bgcolor: '#FFFFFF' }}
+                  >
+                    SePush API Pulls
+                  </Button>
+                </Box>
               </Container>
             </Box>
           )}
@@ -522,6 +553,44 @@ export default function App() {
           </Card>
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Card
+              component="section"
+              aria-label="How this platform works"
+              sx={{
+                bgcolor: '#F0F7FC',
+                border: '1px solid #B6DCF2',
+                boxShadow: 'none',
+              }}
+            >
+              <CardContent
+                sx={{
+                  p: { xs: 2, sm: 2.5 },
+                  '&:last-child': { pb: { xs: 2, sm: 2.5 } },
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 1.5,
+                }}
+              >
+                <InfoOutlined sx={{ color: '#0068A8', fontSize: 22, mt: 0.25, flexShrink: 0 }} />
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#004B7A' }}>
+                    Hi, this is how this works
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: 'text.primary', mt: 0.5, lineHeight: 1.6 }}>
+                    Data is pulled from Eskom SePush. The launch date of this platform is{' '}
+                    <strong>2 December 2026</strong>, and historical data could only be collected
+                    from <strong>5 days before</strong> launch.
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.75, lineHeight: 1.6 }}>
+                    Public outage alerts below show only official City of Johannesburg notices from
+                    the last 7 days. If you have a fault, report it to{' '}
+                    <strong>Joburg Water</strong> or <strong>CoJ City Power</strong>, and share your
+                    reference number in the community WhatsApp group or with your councillor.
+                  </Typography>
+                </Box>
+              </CardContent>
+            </Card>
+
             <SummaryCards
               stats={summaryStats}
               statuses={suburbStatuses}
@@ -562,16 +631,19 @@ export default function App() {
               onFilterByTerm={handleFilterNotesByTerm}
             />
 
-            <LatestNotesFeed
-              notes={dedupedNotes}
+            <OfficialOutageAlerts
+              allNotes={notes}
+              wardFilter={wardFilter}
+              suburbFilter={suburbFilter}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
+              isAdmin={Boolean(user)}
             />
           </Box>
         )}
           </Container>
         </>
-      ) : (
+      ) : activeTab === 'jw-issues' ? (
         <Container
           id="panel-jw-issues"
           role="tabpanel"
@@ -585,6 +657,17 @@ export default function App() {
             user={user}
             onOpenAdminLogin={() => setLoginDialogOpen(true)}
           />
+        </Container>
+      ) : (
+        <Container
+          id="panel-sepush-pulls"
+          role="tabpanel"
+          aria-labelledby="tab-sepush-pulls"
+          maxWidth="lg"
+          component="main"
+          sx={{ flex: 1, py: { xs: 3, sm: 4 } }}
+        >
+          <SepushPullsTab refreshTrigger={issuesRefreshTick} />
         </Container>
       )}
 

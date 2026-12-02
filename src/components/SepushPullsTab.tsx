@@ -18,7 +18,9 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
+import KeyRounded from '@mui/icons-material/KeyRounded';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { PULLS_CSV_URL, RUNS_CSV_URL } from '../config.js';
@@ -314,12 +316,47 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
     }).length;
     const latest = rows[0] ?? null;
 
+    const latestCategory = latest ? getStatusCategory(latest.status) : 'Other';
+    const latestDetailsLower = (latest?.details ?? '').toLowerCase();
+    const hasTokenIssue =
+      (latest?.credits_remaining !== null &&
+        latest?.credits_remaining !== undefined &&
+        latest.credits_remaining <= 5) ||
+      /\b(token|credit|quota|insufficient|missing|limit|401|403|429)\b/.test(latestDetailsLower);
+    const hasLatestError = latestCategory === 'Failed' || latestCategory === 'Partial';
+
+    const latestSuburbsText =
+      latest &&
+      latest.areas_succeeded !== null &&
+      latest.areas_attempted !== null &&
+      !Number.isNaN(latest.areas_succeeded) &&
+      !Number.isNaN(latest.areas_attempted)
+        ? `${latest.areas_succeeded}/${latest.areas_attempted} suburbs`
+        : '—';
+
+    const latestDataPulledText = latest
+      ? latest.new_notes !== null && !Number.isNaN(latest.new_notes)
+        ? `${latest.new_notes} ${latest.new_notes === 1 ? 'note' : 'notes'}`
+        : latestSuburbsText
+      : 'None yet';
+
+    const latestCreditsText =
+      latest && latest.credits_remaining !== null && !Number.isNaN(latest.credits_remaining)
+        ? String(latest.credits_remaining)
+        : 'Unknown';
+
     return {
       total,
       successCount,
       attentionCount,
-      latestDateText: latest ? formatJHBDateTime(latest.pulled_at) : 'None yet',
+      latest,
+      latestDateText: latest ? `${formatJHBDateTime(latest.pulled_at)} SAST` : 'None yet',
       latestStatus: latest ? latest.status : 'Awaiting first pull',
+      latestSuburbsText,
+      latestDataPulledText,
+      latestCreditsText,
+      hasTokenIssue,
+      hasLatestError,
     };
   }, [rows]);
 
@@ -327,6 +364,31 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
     if (statusFilter === 'All') return rows;
     return rows.filter((r) => getStatusCategory(r.status) === statusFilter);
   }, [rows, statusFilter]);
+
+  const handleExportPullsCsv = () => {
+    const exportRows = filteredRows.map((row) => ({
+      'Pull Date & Time (SAST)': formatJHBDateTime(row.pulled_at),
+      'Pulled At (UTC)': row.pulled_at,
+      Status: row.status,
+      Command: row.command,
+      'Suburbs Attempted': row.areas_attempted ?? '',
+      'Suburbs Succeeded': row.areas_succeeded ?? '',
+      'New Notes Pulled': row.new_notes ?? '',
+      'Tokens / Credits Remaining': row.credits_remaining ?? '',
+      Details: row.details,
+    }));
+
+    const csv = Papa.unparse(exportRows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'sepush_api_pulls_report.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   if (loading) {
     return (
@@ -387,7 +449,22 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
         <Alert severity="info">
           Showing pull timestamps reconstructed from runs.csv because data/pulls.csv has not been
           pushed to GitHub main yet. Once the updated collector runs, every pull with full status
-          details will appear here.
+          details and token counts will appear here.
+        </Alert>
+      )}
+
+      {(summary.hasLatestError || summary.hasTokenIssue) && summary.latest && (
+        <Alert severity={summary.hasLatestError ? 'error' : 'warning'}>
+          <strong>
+            {summary.hasLatestError
+              ? `Latest SePush API pull issue (${summary.latest.status})`
+              : 'Low SePush API tokens / credits warning'}
+            :
+          </strong>{' '}
+          {summary.latest.details ||
+            (summary.latest.credits_remaining !== null
+              ? `Credits remaining: ${summary.latest.credits_remaining}.`
+              : 'Check GitHub Actions collector logs and SEP_TOKEN secret.')}
         </Alert>
       )}
 
@@ -395,10 +472,10 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
         <Grid container spacing={2.5}>
           <Grid size={{ xs: 6, lg: 3 }}>
             <StatCard
-              title="Total Pulls"
-              value={summary.total}
-              subtitle="Recorded SePush runs"
-              Icon={CloudSyncOutlined}
+              title="Last SePush API Call"
+              value={summary.latestDateText}
+              subtitle={`${summary.latestStatus} · command: ${summary.latest?.command ?? '—'}`}
+              Icon={ScheduleRounded}
               iconBg="#E6F2FA"
               iconColor="#0068A8"
             />
@@ -406,25 +483,10 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
 
           <Grid size={{ xs: 6, lg: 3 }}>
             <StatCard
-              title="Latest Pull (SAST)"
-              value={summary.latestDateText}
-              subtitle={summary.latestStatus}
-              Icon={ScheduleRounded}
-              iconBg="#FFF5CC"
-              iconColor="#B76E00"
-            />
-          </Grid>
-
-          <Grid size={{ xs: 6, lg: 3 }}>
-            <StatCard
-              title="Successful Pulls"
-              value={summary.successCount}
-              subtitle={
-                summary.total > 0
-                  ? `${Math.round((summary.successCount / summary.total) * 100)}% success rate`
-                  : 'No pulls recorded'
-              }
-              Icon={CheckCircleOutlineRounded}
+              title="Data Pulled (Last Call)"
+              value={summary.latestDataPulledText}
+              subtitle={`${summary.latestSuburbsText} · ${summary.total} total pulls`}
+              Icon={CloudSyncOutlined}
               iconBg="#E6F4F1"
               iconColor="#007867"
             />
@@ -432,10 +494,29 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
 
           <Grid size={{ xs: 6, lg: 3 }}>
             <StatCard
-              title="Partial / Failed"
+              title="Tokens / Credits Left"
+              value={summary.latestCreditsText}
+              subtitle={
+                summary.hasTokenIssue
+                  ? 'Low or exhausted API tokens'
+                  : 'From latest SePush response'
+              }
+              Icon={KeyRounded}
+              iconBg={summary.hasTokenIssue ? '#FFE9D5' : '#FFF5CC'}
+              iconColor={summary.hasTokenIssue ? '#C2410C' : '#B76E00'}
+            />
+          </Grid>
+
+          <Grid size={{ xs: 6, lg: 3 }}>
+            <StatCard
+              title="Errors / Low-Token Runs"
               value={summary.attentionCount}
-              subtitle="Credit limits or API errors"
-              Icon={WarningAmberRounded}
+              subtitle={
+                summary.total > 0
+                  ? `${summary.successCount}/${summary.total} pulls succeeded`
+                  : 'No pulls recorded'
+              }
+              Icon={summary.attentionCount > 0 ? WarningAmberRounded : CheckCircleOutlineRounded}
               iconBg={summary.attentionCount > 0 ? '#FFE9D5' : '#E6F4F1'}
               iconColor={summary.attentionCount > 0 ? '#C2410C' : '#007867'}
             />
@@ -457,32 +538,47 @@ export function SepushPullsTab({ refreshTrigger = 0 }: { refreshTrigger?: number
           >
             <Box>
               <Typography id="sepush-pulls-table-heading" variant="h6" sx={{ color: 'text.primary' }}>
-                SePush Pull Log
+                SePush API Pull Log (Admin Only)
               </Typography>
               <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
-                Scheduled daily at 12:00 midday SAST (10:00 UTC) · ordered newest first
+                Shows exact pull time (SAST), data pulled, remaining tokens, and API errors ·
+                ordered newest first
               </Typography>
             </Box>
 
-            <ToggleButtonGroup
-              value={statusFilter}
-              exclusive
-              size="small"
-              onChange={(_, val: string | null) => {
-                if (val !== null) setStatusFilter(val);
-              }}
-              aria-label="Filter pulls by status"
-            >
-              {STATUS_FILTER_OPTIONS.map((opt) => (
-                <ToggleButton
-                  key={opt}
-                  value={opt}
-                  sx={{ minHeight: 36, px: 1.5, whiteSpace: 'nowrap' }}
-                >
-                  {opt}
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
+              <ToggleButtonGroup
+                value={statusFilter}
+                exclusive
+                size="small"
+                onChange={(_, val: string | null) => {
+                  if (val !== null) setStatusFilter(val);
+                }}
+                aria-label="Filter pulls by status"
+              >
+                {STATUS_FILTER_OPTIONS.map((opt) => (
+                  <ToggleButton
+                    key={opt}
+                    value={opt}
+                    sx={{ minHeight: 36, px: 1.5, whiteSpace: 'nowrap' }}
+                  >
+                    {opt}
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+
+              <Button
+                variant="contained"
+                size="small"
+                color="primary"
+                startIcon={<DownloadRounded />}
+                onClick={handleExportPullsCsv}
+                disabled={filteredRows.length === 0}
+                sx={{ minHeight: 36, whiteSpace: 'nowrap' }}
+              >
+                Export CSV ({filteredRows.length})
+              </Button>
+            </Box>
           </Box>
 
           {filteredRows.length === 0 ? (
