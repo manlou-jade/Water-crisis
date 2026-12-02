@@ -378,7 +378,7 @@ export default function App() {
                 aria-controls="panel-overview"
               />
               <Tab
-                label="JW: reported water issues"
+                label="JW & City Power: Reported Issues"
                 value="jw-issues"
                 id="tab-jw-issues"
                 aria-controls="panel-jw-issues"
@@ -543,7 +543,11 @@ export default function App() {
           component="main"
           sx={{ flex: 1, py: { xs: 3, sm: 4 } }}
         >
-          <ReportedIssuesTab refreshTrigger={issuesRefreshTick} user={user} />
+          <ReportedIssuesTab
+            refreshTrigger={issuesRefreshTick}
+            user={user}
+            onOpenAdminLogin={() => setLoginDialogOpen(true)}
+          />
         </Container>
       )}
 

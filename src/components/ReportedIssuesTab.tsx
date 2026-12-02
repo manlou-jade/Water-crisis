@@ -25,22 +25,24 @@ import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
+import AddRounded from '@mui/icons-material/AddRounded';
 import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
 import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
-import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
+import HistoryRounded from '@mui/icons-material/HistoryRounded';
 import HourglassEmptyRounded from '@mui/icons-material/HourglassEmptyRounded';
+import LockOutlined from '@mui/icons-material/LockOutlined';
 import PersonAddOutlined from '@mui/icons-material/PersonAddOutlined';
+import PrivacyTipOutlined from '@mui/icons-material/PrivacyTipOutlined';
 import SaveRounded from '@mui/icons-material/SaveRounded';
-import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import { SUPER_ADMIN_EMAIL } from '../config.js';
 import { createEphemeralSupabaseClient, supabase } from '../lib/supabase';
-import { JHB_TIMEZONE } from '../utils/time';
-import { SepushPullsTab } from './SepushPullsTab';
+import { getJHBDateParts, JHB_TIMEZONE } from '../utils/time';
 
 export interface ReportedIssueRow {
   id?: string | number;
@@ -63,12 +65,29 @@ export interface ReportedIssueRow {
 }
 
 interface RowDraft {
+  category: string;
   status: string;
   site_visit_datetime: string;
+  resolved_at: string;
+  committee_notes: string;
+}
+
+interface ManualEntryForm {
+  report_date: string;
+  report_time: string;
+  full_name: string;
+  address: string;
+  contact_no: string;
+  ref_no: string;
+  meter_no: string;
+  details: string;
+  category: string;
+  status: string;
   committee_notes: string;
 }
 
 const CATEGORY_OPTIONS = ['All', 'Water', 'Electricity', 'Both'] as const;
+const ISSUE_CATEGORY_CHOICES = ['Water', 'Electricity', 'Both'] as const;
 const ISSUE_STATUS_CHOICES = [
   'Reported',
   'Escalated to JW',
@@ -77,6 +96,16 @@ const ISSUE_STATUS_CHOICES = [
   'Resolved',
 ] as const;
 const STATUS_FILTER_OPTIONS = ['All', ...ISSUE_STATUS_CHOICES] as const;
+
+const RESIDENT_TEMPLATE_PLACEHOLDER = `HELP US TO SERVE YOU BETTER
+1️⃣Date: 2026-12-02
+2️⃣Time: 08:30
+3️⃣Name: Jane Doe
+4️⃣Address: 14 Rifle Range Rd, Winchester Hills
+5️⃣Contact no.: 082 123 4567
+6️⃣Ref no.: JW-2026-88412
+7️⃣Meter no.: 40192837
+8️⃣Details of issue: No water pressure since yesterday evening`;
 
 interface BadgePalette {
   color: string;
@@ -139,6 +168,14 @@ function parseTimestamp(value: string | null | undefined): Date | null {
   }
   const dt = new Date(str);
   return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+function getCalendarDaysSince(date: Date, referenceDate: Date = new Date()): number {
+  const from = getJHBDateParts(date);
+  const to = getJHBDateParts(referenceDate);
+  const fromUtc = Date.UTC(from.year, from.month - 1, from.day);
+  const toUtc = Date.UTC(to.year, to.month - 1, to.day);
+  return Math.max(0, Math.round((toUtc - fromUtc) / 86400000));
 }
 
 function formatDurationMs(ms: number | null): string {
@@ -235,6 +272,21 @@ function fromDatetimeLocalJHB(localStr: string): string | null {
   return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
 }
 
+function getTodayDateJHB(): string {
+  const { year, month, day } = getJHBDateParts(new Date());
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getCurrentTimeJHB(): string {
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: JHB_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return formatter.format(new Date());
+}
+
 function convertCsvDateToIso(raw: string): string | null {
   if (!raw) return null;
   const str = String(raw).trim();
@@ -283,9 +335,11 @@ function convertCsvDateToIso(raw: string): string | null {
 
 function normalizeHeaderKey(header: string): string {
   return String(header ?? '')
+    .replace(/[\u{FE0F}\u{20E3}]/gu, '')
+    .replace(/^\s*\d+\s*[.):-]?\s*/, '')
     .trim()
     .toLowerCase()
-    .replace(/\.+$/, '')
+    .replace(/[:.]+$/, '')
     .replace(/\s+/g, ' ');
 }
 
@@ -306,13 +360,42 @@ function normalizeStatusValue(raw: string | null | undefined): string {
   return match ?? clean;
 }
 
-function normalizeCategoryValue(raw: string | null | undefined): string {
+function inferCategoryFromDetails(details: string): string {
+  const lower = details.toLowerCase();
+  const hasWater =
+    /\b(water|pipe|burst|leak|reservoir|valve|hydrant|pressure|jw|joburg water|sewer|tap|supply)\b/.test(
+      lower
+    );
+  const hasPower =
+    /\b(electric|electricity|power|city power|outage|substation|transformer|trip|cable|prepaid|blackout|pole|streetlight)\b/.test(
+      lower
+    );
+  if (hasWater && hasPower) return 'Both';
+  if (hasPower) return 'Electricity';
+  return 'Water';
+}
+
+function normalizeCategoryValue(raw: string | null | undefined, detailsFallback = ''): string {
   const clean = String(raw ?? '').trim();
-  if (!clean) return 'Water';
-  const match = ['Water', 'Electricity', 'Both'].find(
-    (c) => c.toLowerCase() === clean.toLowerCase()
-  );
-  return match ?? clean;
+  if (!clean) {
+    return detailsFallback ? inferCategoryFromDetails(detailsFallback) : 'Water';
+  }
+  const match = ISSUE_CATEGORY_CHOICES.find((c) => c.toLowerCase() === clean.toLowerCase());
+  if (match) return match;
+  const lower = clean.toLowerCase();
+  if (lower.includes('power') || lower.includes('elec')) return 'Electricity';
+  if (lower.includes('both')) return 'Both';
+  return 'Water';
+}
+
+function buildFallbackRefNo(reportDate: string | null, address: string | null, details: string | null): string {
+  const seed = `${reportDate ?? ''}|${address ?? ''}|${details ?? ''}`.toLowerCase().trim();
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  const dateCompact = (reportDate ?? getTodayDateJHB()).replace(/-/g, '');
+  return `MANUAL-${dateCompact}-${hash.toString(36).toUpperCase().slice(0, 5)}`;
 }
 
 function getRowResolutionMs(row: ReportedIssueRow): number | null {
@@ -323,8 +406,223 @@ function getRowResolutionMs(row: ReportedIssueRow): number | null {
   return diff >= 0 ? diff : null;
 }
 
+function getDaysTrackingInfo(
+  row: ReportedIssueRow,
+  effectiveStatus: string,
+  now: Date
+): {
+  primaryText: string;
+  secondaryText: string;
+  tone: 'resolved' | 'normal' | 'warning' | 'urgent';
+  daysOpen: number | null;
+  daysSinceResolved: number | null;
+} {
+  const isResolved = effectiveStatus.trim().toLowerCase() === 'resolved';
+  if (isResolved) {
+    const resolvedDt = parseTimestamp(row.resolved_at);
+    if (!resolvedDt) {
+      return {
+        primaryText: 'Resolved',
+        secondaryText: 'No resolved date recorded',
+        tone: 'resolved',
+        daysOpen: null,
+        daysSinceResolved: null,
+      };
+    }
+    const daysSinceResolved = getCalendarDaysSince(resolvedDt, now);
+    const primaryText =
+      daysSinceResolved === 0
+        ? 'Resolved today'
+        : daysSinceResolved === 1
+          ? '1 day since resolved'
+          : `${daysSinceResolved} days since resolved`;
+
+    const resMs = getRowResolutionMs(row);
+    const resolvedDateLabel = formatDateDisplay(row.resolved_at);
+    const secondaryText =
+      resMs !== null
+        ? `${resolvedDateLabel} · took ${formatDurationMs(resMs)}`
+        : `Resolved ${resolvedDateLabel}`;
+
+    return {
+      primaryText,
+      secondaryText,
+      tone: 'resolved',
+      daysOpen: null,
+      daysSinceResolved,
+    };
+  }
+
+  const reportDt = parseReportTimestamp(row.report_date, row.report_time);
+  if (!reportDt) {
+    return {
+      primaryText: 'Open',
+      secondaryText: 'Report date missing',
+      tone: 'normal',
+      daysOpen: null,
+      daysSinceResolved: null,
+    };
+  }
+
+  const daysOpen = getCalendarDaysSince(reportDt, now);
+  const primaryText =
+    daysOpen === 0 ? 'Reported today' : daysOpen === 1 ? '1 day open' : `${daysOpen} days open`;
+
+  const tone: 'normal' | 'warning' | 'urgent' =
+    daysOpen >= 14 ? 'urgent' : daysOpen >= 7 ? 'warning' : 'normal';
+
+  return {
+    primaryText,
+    secondaryText: daysOpen >= 7 ? 'Needs JW / CP follow-up' : 'Awaiting resolution',
+    tone,
+    daysOpen,
+    daysSinceResolved: null,
+  };
+}
+
 function getRowKey(row: ReportedIssueRow, idx: number): string {
   return String(row.id ?? row.ref_no ?? `row-${idx}`);
+}
+
+function sanitizePublicRow(row: ReportedIssueRow): ReportedIssueRow {
+  return {
+    id: row.id,
+    report_date: row.report_date,
+    report_time: row.report_time,
+    address: row.address,
+    category: row.category,
+    details: row.details,
+    status: row.status,
+    site_visit_datetime: row.site_visit_datetime,
+    resolved_at: row.resolved_at,
+    committee_notes: null,
+    resident_initials: null,
+    full_name: null,
+    masked_contact: null,
+    contact_no: null,
+    ref_no: null,
+    masked_meter: null,
+    meter_no: null,
+  };
+}
+
+function parseResidentMessageBlock(rawText: string): Partial<ManualEntryForm> {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const parsed: Partial<ManualEntryForm> = {};
+  let capturingDetails = false;
+  const detailLines: string[] = [];
+
+  for (const line of lines) {
+    if (/^help us to serve you better$/i.test(line)) continue;
+
+    const cleaned = line
+      .replace(/[\u{FE0F}\u{20E3}]/gu, '')
+      .replace(/^\d+\s*[.):-]?\s*/, '')
+      .trim();
+
+    const colonIdx = cleaned.indexOf(':');
+    if (colonIdx > 0) {
+      const key = cleaned.slice(0, colonIdx).trim().toLowerCase().replace(/\.+$/, '');
+      const val = cleaned.slice(colonIdx + 1).trim();
+
+      if (key === 'date' || key === 'report date') {
+        capturingDetails = false;
+        const iso = convertCsvDateToIso(val);
+        if (iso) parsed.report_date = iso;
+        continue;
+      }
+      if (key === 'time' || key === 'report time') {
+        capturingDetails = false;
+        if (val) parsed.report_time = val;
+        continue;
+      }
+      if (key === 'name' || key === 'full name') {
+        capturingDetails = false;
+        if (val) parsed.full_name = val;
+        continue;
+      }
+      if (key === 'address') {
+        capturingDetails = false;
+        if (val) parsed.address = val;
+        continue;
+      }
+      if (key === 'contact no' || key === 'contact' || key === 'phone' || key === 'cell') {
+        capturingDetails = false;
+        if (val) parsed.contact_no = val;
+        continue;
+      }
+      if (key === 'ref no' || key === 'reference no' || key === 'ref') {
+        capturingDetails = false;
+        if (val) parsed.ref_no = val;
+        continue;
+      }
+      if (key === 'meter no' || key === 'meter') {
+        capturingDetails = false;
+        if (val) parsed.meter_no = val;
+        continue;
+      }
+      if (key === 'details of issue' || key === 'details' || key === 'issue' || key === 'issue details') {
+        capturingDetails = true;
+        if (val) detailLines.push(val);
+        continue;
+      }
+    }
+
+    if (capturingDetails) {
+      detailLines.push(line);
+    }
+  }
+
+  if (detailLines.length > 0) {
+    const detailsText = detailLines.join('\n').trim();
+    parsed.details = detailsText;
+    parsed.category = inferCategoryFromDetails(detailsText);
+  }
+
+  return parsed;
+}
+
+function downloadCsvTemplate() {
+  const headers = [
+    'Date',
+    'Time',
+    'Name',
+    'Address',
+    'Contact no.',
+    'Ref no.',
+    'Meter no.',
+    'Details of issue',
+    'Category',
+    'Status',
+    'Notes',
+  ];
+  const sampleRow = [
+    getTodayDateJHB(),
+    '08:30',
+    'Jane Doe',
+    '14 Rifle Range Rd, Winchester Hills',
+    '082 123 4567',
+    'JW-2026-88412',
+    '40192837',
+    'No water pressure since yesterday evening',
+    'Water',
+    'Reported',
+    'Escalated to councillor log',
+  ];
+  const csvContent = Papa.unparse([headers, sampleRow]);
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', 'jw_cp_reported_issues_template.csv');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 function StatCard({
@@ -372,7 +670,7 @@ function StatCard({
                 fontWeight: 700,
                 fontVariantNumeric: 'tabular-nums',
                 color: 'text.primary',
-                fontSize: { xs: '1.625rem', sm: '2rem' },
+                fontSize: { xs: '1.5rem', sm: '1.875rem' },
               }}
             >
               {value}
@@ -432,25 +730,22 @@ function PillBadge({ label, palette }: { label: string; palette: BadgePalette })
 export function ReportedIssuesTab({
   refreshTrigger = 0,
   user = null,
+  onOpenAdminLogin,
 }: {
   refreshTrigger?: number;
   user?: User | null;
+  onOpenAdminLogin?: () => void;
 }) {
   const isAdmin = Boolean(user);
   const isSuperAdmin =
     isAdmin &&
     (user?.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL.trim().toLowerCase();
 
-  const [adminTab, setAdminTab] = useState<'issues' | 'pulls'>('issues');
   const [rows, setRows] = useState<ReportedIssueRow[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!isAdmin) {
-      setAdminTab('issues');
-    }
-  }, [isAdmin]);
+  const [entryMode, setEntryMode] = useState<'csv' | 'manual'>('csv');
 
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -470,6 +765,26 @@ export function ReportedIssuesTab({
     text: string;
   } | null>(null);
 
+  const [rawPasteText, setRawPasteText] = useState('');
+  const [manualForm, setManualForm] = useState<ManualEntryForm>(() => ({
+    report_date: getTodayDateJHB(),
+    report_time: getCurrentTimeJHB(),
+    full_name: '',
+    address: '',
+    contact_no: '',
+    ref_no: '',
+    meter_no: '',
+    details: '',
+    category: 'Water',
+    status: 'Reported',
+    committee_notes: '',
+  }));
+  const [savingManual, setSavingManual] = useState(false);
+  const [manualFeedback, setManualFeedback] = useState<{
+    severity: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminPassword, setNewAdminPassword] = useState('');
   const [creatingAdmin, setCreatingAdmin] = useState(false);
@@ -483,20 +798,25 @@ export function ReportedIssuesTab({
     setFetchError(null);
     try {
       const source = isAdmin ? 'reported_issues' : 'public_reported_issues';
+      const selectFields = isAdmin
+        ? '*'
+        : 'id,report_date,report_time,address,category,details,status,site_visit_datetime,resolved_at';
       const { data, error } = await supabase
         .from(source)
-        .select('*')
+        .select(selectFields)
         .order('report_date', { ascending: false });
 
       if (error) {
-        throw new Error(error.message || 'Could not load reported water issues.');
+        throw new Error(error.message || 'Could not load reported issues.');
       }
-      setRows(Array.isArray(data) ? (data as ReportedIssueRow[]) : []);
+
+      const rawList = Array.isArray(data) ? (data as unknown as ReportedIssueRow[]) : [];
+      setRows(isAdmin ? rawList : rawList.map(sanitizePublicRow));
       setDrafts({});
       setRowFeedback({});
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Unable to fetch reported water issues from Supabase.';
+        err instanceof Error ? err.message : 'Unable to fetch reported issues from Supabase.';
       setFetchError(msg);
     } finally {
       setLoading(false);
@@ -514,17 +834,30 @@ export function ReportedIssuesTab({
     value: string
   ) => {
     setDrafts((prev) => {
-      const base = prev[rowKey] ?? {
+      const base: RowDraft = prev[rowKey] ?? {
+        category: normalizeCategoryValue(row.category, row.details ?? ''),
         status: normalizeStatusValue(row.status),
         site_visit_datetime: toDatetimeLocalJHB(row.site_visit_datetime),
+        resolved_at: toDatetimeLocalJHB(row.resolved_at),
         committee_notes: row.committee_notes ?? '',
       };
+
+      const next: RowDraft = {
+        ...base,
+        [field]: value,
+      };
+
+      if (field === 'status') {
+        if (value === 'Resolved' && !next.resolved_at) {
+          next.resolved_at = toDatetimeLocalJHB(new Date().toISOString());
+        } else if (value !== 'Resolved') {
+          next.resolved_at = '';
+        }
+      }
+
       return {
         ...prev,
-        [rowKey]: {
-          ...base,
-          [field]: value,
-        },
+        [rowKey]: next,
       };
     });
     setRowFeedback((prev) => {
@@ -549,14 +882,15 @@ export function ReportedIssuesTab({
     try {
       const nextStatus = draft.status;
       const wasResolved = String(row.status ?? '').trim().toLowerCase() === 'resolved';
+      const parsedDraftResolved = fromDatetimeLocalJHB(draft.resolved_at);
       const nextResolvedAt =
         nextStatus === 'Resolved'
-          ? wasResolved && row.resolved_at
-            ? row.resolved_at
-            : new Date().toISOString()
+          ? parsedDraftResolved ??
+            (wasResolved && row.resolved_at ? row.resolved_at : new Date().toISOString())
           : null;
 
       const payload = {
+        category: normalizeCategoryValue(draft.category, row.details ?? ''),
         status: nextStatus,
         site_visit_datetime: fromDatetimeLocalJHB(draft.site_visit_datetime),
         committee_notes: draft.committee_notes.trim() || null,
@@ -616,7 +950,7 @@ export function ReportedIssuesTab({
           }
 
           const byRefNo = new Map<string, Record<string, string | null>>();
-          let skippedMissingRef = 0;
+          let generatedRefsCount = 0;
 
           for (const rawRow of results.data) {
             const normalized: Record<string, string> = {};
@@ -624,35 +958,65 @@ export function ReportedIssuesTab({
               normalized[normalizeHeaderKey(k)] = v;
             }
 
-            const refNo = pickCsvField(normalized, ['ref no', 'ref_no', 'reference no', 'ref']);
-            if (!refNo) {
-              skippedMissingRef += 1;
+            const rawDate = pickCsvField(normalized, ['date', 'report_date', 'report date']);
+            const reportDate = convertCsvDateToIso(rawDate) ?? getTodayDateJHB();
+            const reportTime =
+              pickCsvField(normalized, ['time', 'report_time', 'report time']) || null;
+            const fullName = pickCsvField(normalized, ['name', 'full_name', 'full name']) || null;
+            const address = pickCsvField(normalized, ['address', 'street address']) || null;
+            const contactNo =
+              pickCsvField(normalized, ['contact no', 'contact_no', 'contact', 'phone', 'cell']) ||
+              null;
+            const meterNo = pickCsvField(normalized, ['meter no', 'meter_no', 'meter']) || null;
+            const details =
+              pickCsvField(normalized, [
+                'details of issue',
+                'details',
+                'issue details',
+                'issue',
+              ]) || null;
+
+            if (!address && !details && !fullName) {
               continue;
             }
 
-            const rawDate = pickCsvField(normalized, ['date', 'report_date', 'report date']);
-            const reportDate = convertCsvDateToIso(rawDate);
+            let refNo = pickCsvField(normalized, ['ref no', 'ref_no', 'reference no', 'ref']);
+            if (!refNo) {
+              refNo = buildFallbackRefNo(reportDate, address, details);
+              generatedRefsCount += 1;
+            }
+
             const status = normalizeStatusValue(pickCsvField(normalized, ['status']));
+            const rawResolved = pickCsvField(normalized, [
+              'resolved date',
+              'resolved_at',
+              'resolved at',
+              'date resolved',
+            ]);
+            const resolvedIso = convertCsvDateToIso(rawResolved);
 
             const record: Record<string, string | null> = {
               report_date: reportDate,
-              report_time: pickCsvField(normalized, ['time', 'report_time', 'report time']) || null,
-              full_name: pickCsvField(normalized, ['name', 'full_name', 'full name']) || null,
-              address: pickCsvField(normalized, ['address']) || null,
-              contact_no:
-                pickCsvField(normalized, ['contact no', 'contact_no', 'contact', 'phone']) || null,
+              report_time: reportTime,
+              full_name: fullName,
+              address,
+              contact_no: contactNo,
               ref_no: refNo,
-              meter_no: pickCsvField(normalized, ['meter no', 'meter_no', 'meter']) || null,
-              details:
-                pickCsvField(normalized, ['details of issue', 'details', 'issue details']) || null,
-              category: normalizeCategoryValue(pickCsvField(normalized, ['category'])),
+              meter_no: meterNo,
+              details,
+              category: normalizeCategoryValue(
+                pickCsvField(normalized, ['category']),
+                details ?? ''
+              ),
               status,
               committee_notes:
                 pickCsvField(normalized, ['notes', 'committee_notes', 'committee notes']) || null,
             };
 
             if (status === 'Resolved') {
-              record.resolved_at = new Date().toISOString();
+              record.resolved_at = resolvedIso
+                ? `${resolvedIso}T12:00:00+02:00`
+                : new Date().toISOString();
             }
 
             byRefNo.set(refNo, record);
@@ -661,7 +1025,7 @@ export function ReportedIssuesTab({
           const records = Array.from(byRefNo.values());
           if (records.length === 0) {
             throw new Error(
-              'No valid rows found. Ensure the CSV includes a "Ref no." column with values.'
+              'No valid rows found. Ensure your CSV uses the resident fields (Date, Time, Name, Address, Contact no., Ref no., Meter no., Details of issue).'
             );
           }
 
@@ -673,13 +1037,13 @@ export function ReportedIssuesTab({
             throw new Error(error.message || 'Upsert into reported_issues failed.');
           }
 
-          const skippedNote =
-            skippedMissingRef > 0
-              ? ` (${skippedMissingRef} row${skippedMissingRef === 1 ? '' : 's'} skipped without Ref no.)`
+          const generatedNote =
+            generatedRefsCount > 0
+              ? ` (${generatedRefsCount} row${generatedRefsCount === 1 ? '' : 's'} had no Ref no. and received an automatic tracking key)`
               : '';
           setCsvFeedback({
             severity: 'success',
-            text: `Upserted ${records.length} issue${records.length === 1 ? '' : 's'} from ${file.name}${skippedNote}.`,
+            text: `Uploaded ${records.length} quer${records.length === 1 ? 'y' : 'ies'} from ${file.name}${generatedNote}.`,
           });
           await fetchIssues();
         } catch (err) {
@@ -702,6 +1066,99 @@ export function ReportedIssuesTab({
         setUploadingCsv(false);
       },
     });
+  };
+
+  const handleParseResidentPaste = () => {
+    setManualFeedback(null);
+    const parsed = parseResidentMessageBlock(rawPasteText);
+    if (!parsed.address && !parsed.details && !parsed.ref_no && !parsed.full_name) {
+      setManualFeedback({
+        severity: 'error',
+        text: 'Could not detect resident fields in pasted text. Check that lines use labels like Date:, Time:, Name:, Address:, Contact no.:, Ref no.:, Meter no.:, Details of issue:.',
+      });
+      return;
+    }
+    setManualForm((prev) => ({
+      ...prev,
+      ...parsed,
+    }));
+    setManualFeedback({
+      severity: 'success',
+      text: 'Parsed resident message into the form below. Review and click "Save Query".',
+    });
+  };
+
+  const handleSaveManualEntry = async (e: FormEvent) => {
+    e.preventDefault();
+    setManualFeedback(null);
+    setSavingManual(true);
+
+    try {
+      const reportDate = manualForm.report_date.trim() || getTodayDateJHB();
+      const address = manualForm.address.trim() || null;
+      const details = manualForm.details.trim() || null;
+
+      if (!address || !details) {
+        throw new Error('Address and Details of issue are required.');
+      }
+
+      const refNo =
+        manualForm.ref_no.trim() || buildFallbackRefNo(reportDate, address, details);
+      const status = normalizeStatusValue(manualForm.status);
+
+      const record: Record<string, string | null> = {
+        report_date: reportDate,
+        report_time: manualForm.report_time.trim() || null,
+        full_name: manualForm.full_name.trim() || null,
+        address,
+        contact_no: manualForm.contact_no.trim() || null,
+        ref_no: refNo,
+        meter_no: manualForm.meter_no.trim() || null,
+        details,
+        category: normalizeCategoryValue(manualForm.category, details),
+        status,
+        committee_notes: manualForm.committee_notes.trim() || null,
+      };
+
+      if (status === 'Resolved') {
+        record.resolved_at = new Date().toISOString();
+      }
+
+      const { error } = await supabase
+        .from('reported_issues')
+        .upsert([record], { onConflict: 'ref_no' });
+
+      if (error) {
+        throw new Error(error.message || 'Could not save query.');
+      }
+
+      setManualFeedback({
+        severity: 'success',
+        text: `Saved query (${refNo}) to JW & City Power register.`,
+      });
+      setRawPasteText('');
+      setManualForm({
+        report_date: getTodayDateJHB(),
+        report_time: getCurrentTimeJHB(),
+        full_name: '',
+        address: '',
+        contact_no: '',
+        ref_no: '',
+        meter_no: '',
+        details: '',
+        category: 'Water',
+        status: 'Reported',
+        committee_notes: '',
+      });
+      await fetchIssues();
+    } catch (err) {
+      setManualFeedback({
+        severity: 'error',
+        text: err instanceof Error ? err.message : 'Unable to save query.',
+      });
+    } finally {
+      setSavingManual(false);
+    }
   };
 
   const handleCreateAdminUser = async (e: FormEvent) => {
@@ -739,12 +1196,39 @@ export function ReportedIssuesTab({
   };
 
   const summary = useMemo(() => {
+    const now = new Date();
     const total = rows.length;
     const resolvedRows = rows.filter(
       (r) => String(r.status ?? '').trim().toLowerCase() === 'resolved'
     );
     const resolved = resolvedRows.length;
     const open = total - resolved;
+
+    const openDaysList = rows
+      .filter((r) => String(r.status ?? '').trim().toLowerCase() !== 'resolved')
+      .map((r) => {
+        const dt = parseReportTimestamp(r.report_date, r.report_time);
+        return dt ? getCalendarDaysSince(dt, now) : null;
+      })
+      .filter((d): d is number => d !== null);
+
+    const oldestOpenDays = openDaysList.length > 0 ? Math.max(...openDaysList) : null;
+
+    const daysSinceResolvedList = resolvedRows
+      .map((r) => {
+        const dt = parseTimestamp(r.resolved_at);
+        return dt ? getCalendarDaysSince(dt, now) : null;
+      })
+      .filter((d): d is number => d !== null);
+
+    const latestResolvedDays =
+      daysSinceResolvedList.length > 0 ? Math.min(...daysSinceResolvedList) : null;
+    const avgDaysSinceResolved =
+      daysSinceResolvedList.length > 0
+        ? Math.round(
+            daysSinceResolvedList.reduce((sum, d) => sum + d, 0) / daysSinceResolvedList.length
+          )
+        : null;
 
     const durations = rows
       .map((r) => getRowResolutionMs(r))
@@ -759,6 +1243,9 @@ export function ReportedIssuesTab({
       total,
       open,
       resolved,
+      oldestOpenDays,
+      latestResolvedDays,
+      avgDaysSinceResolved,
       avgResolutionText: formatDurationMs(avgMs),
       timedResolvedCount: durations.length,
     };
@@ -778,22 +1265,27 @@ export function ReportedIssuesTab({
         }
       }
       if (q) {
-        const haystack = [
+        const publicFields = [
           row.report_date,
           row.report_time,
-          row.resident_initials,
-          row.full_name,
           row.address,
-          row.masked_contact,
-          row.contact_no,
-          row.ref_no,
-          row.masked_meter,
-          row.meter_no,
           row.category,
           row.details,
           row.status,
-          row.committee_notes,
-        ]
+        ];
+        const adminOnlyFields = isAdmin
+          ? [
+              row.resident_initials,
+              row.full_name,
+              row.masked_contact,
+              row.contact_no,
+              row.ref_no,
+              row.masked_meter,
+              row.meter_no,
+              row.committee_notes,
+            ]
+          : [];
+        const haystack = [...publicFields, ...adminOnlyFields]
           .filter(Boolean)
           .join(' ')
           .toLowerCase();
@@ -801,152 +1293,115 @@ export function ReportedIssuesTab({
       }
       return true;
     });
-  }, [rows, categoryFilter, statusFilter, searchQuery]);
+  }, [rows, categoryFilter, statusFilter, searchQuery, isAdmin]);
 
   const hasActiveFilters =
     categoryFilter !== 'All' || statusFilter !== 'All' || searchQuery.trim() !== '';
 
-  const adminHeader = isAdmin ? (
-    <Card sx={{ borderRadius: 3 }}>
-      <Box
-        sx={{
-          px: { xs: 2, sm: 3 },
-          pt: 1.5,
-          pb: 1,
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-          borderBottom: '1px solid rgba(145, 158, 171, 0.16)',
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <AdminPanelSettingsOutlined sx={{ color: 'primary.main', fontSize: 22 }} aria-hidden="true" />
-          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
-            Admin Section
-          </Typography>
-        </Box>
-        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-          Signed in as {user?.email}
-        </Typography>
-      </Box>
-      <Tabs
-        value={adminTab}
-        onChange={(_, next: 'issues' | 'pulls') => setAdminTab(next)}
-        aria-label="Admin section tabs"
-        variant="scrollable"
-        scrollButtons="auto"
-        sx={{
-          px: { xs: 1, sm: 2 },
-          minHeight: 44,
-          '& .MuiTab-root': {
-            minHeight: 44,
-            textTransform: 'none',
-            fontWeight: 600,
-            fontSize: '0.875rem',
-          },
-        }}
-      >
-        <Tab
-          icon={<AssignmentOutlined sx={{ fontSize: 18 }} />}
-          iconPosition="start"
-          label="Reported Issues"
-          value="issues"
-          id="admin-tab-issues"
-          aria-controls="admin-panel-issues"
-        />
-        <Tab
-          icon={<CloudSyncOutlined sx={{ fontSize: 18 }} />}
-          iconPosition="start"
-          label="SePush Pulls"
-          value="pulls"
-          id="admin-tab-pulls"
-          aria-controls="admin-panel-pulls"
-        />
-      </Tabs>
-    </Card>
-  ) : null;
-
-  if (isAdmin && adminTab === 'pulls') {
-    return (
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        {adminHeader}
-        <Box id="admin-panel-pulls" role="tabpanel" aria-labelledby="admin-tab-pulls">
-          <SepushPullsTab refreshTrigger={refreshTrigger} />
-        </Box>
-      </Box>
-    );
-  }
-
   if (loading) {
     return (
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        {adminHeader}
-        <Box
-          aria-busy="true"
-          aria-label="Loading reported water issues"
-          sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
-        >
-          <Grid container spacing={2.5}>
-            {[0, 1, 2, 3].map((i) => (
-              <Grid key={i} size={{ xs: 6, lg: 3 }}>
-                <Skeleton variant="rounded" height={116} sx={{ borderRadius: 4 }} />
-              </Grid>
-            ))}
-          </Grid>
-          <Skeleton variant="rounded" height={76} sx={{ borderRadius: 4 }} />
-          <Skeleton variant="rounded" height={340} sx={{ borderRadius: 4 }} />
-        </Box>
+      <Box
+        aria-busy="true"
+        aria-label="Loading reported issues"
+        sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
+      >
+        <Grid container spacing={2.5}>
+          {[0, 1, 2, 3].map((i) => (
+            <Grid key={i} size={{ xs: 6, lg: 3 }}>
+              <Skeleton variant="rounded" height={116} sx={{ borderRadius: 4 }} />
+            </Grid>
+          ))}
+        </Grid>
+        <Skeleton variant="rounded" height={76} sx={{ borderRadius: 4 }} />
+        <Skeleton variant="rounded" height={340} sx={{ borderRadius: 4 }} />
       </Box>
     );
   }
 
   if (fetchError) {
     return (
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        {adminHeader}
-        <Card
-          role="alert"
-          sx={{ maxWidth: 560, mx: 'auto', my: 5, p: { xs: 3, sm: 4 }, textAlign: 'center' }}
+      <Card
+        role="alert"
+        sx={{ maxWidth: 560, mx: 'auto', my: 5, p: { xs: 3, sm: 4 }, textAlign: 'center' }}
+      >
+        <Box
+          sx={{
+            width: 48,
+            height: 48,
+            borderRadius: '50%',
+            bgcolor: '#FFE9D5',
+            color: '#C2410C',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            mx: 'auto',
+          }}
         >
-          <Box
-            sx={{
-              width: 48,
-              height: 48,
-              borderRadius: '50%',
-              bgcolor: '#FFE9D5',
-              color: '#C2410C',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              mx: 'auto',
-            }}
-          >
-            <ErrorOutlineRounded sx={{ fontSize: 26 }} aria-hidden="true" />
-          </Box>
-          <Typography variant="h6" sx={{ mt: 2, color: 'text.primary' }}>
-            Unable to load reported water issues
-          </Typography>
-          <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
-            {fetchError}
-          </Typography>
-          <Button variant="contained" onClick={fetchIssues} sx={{ mt: 3, minHeight: 44, px: 3 }}>
-            Retry
-          </Button>
-        </Card>
-      </Box>
+          <ErrorOutlineRounded sx={{ fontSize: 26 }} aria-hidden="true" />
+        </Box>
+        <Typography variant="h6" sx={{ mt: 2, color: 'text.primary' }}>
+          Unable to load reported issues
+        </Typography>
+        <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+          {fetchError}
+        </Typography>
+        <Button variant="contained" onClick={fetchIssues} sx={{ mt: 3, minHeight: 44, px: 3 }}>
+          Retry
+        </Button>
+      </Card>
     );
   }
 
+  const now = new Date();
+
   return (
-    <Box
-      id={isAdmin ? 'admin-panel-issues' : undefined}
-      role={isAdmin ? 'tabpanel' : undefined}
-      aria-labelledby={isAdmin ? 'admin-tab-issues' : undefined}
-      sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
-    >
-      {adminHeader}
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+      {!isAdmin && (
+        <Card
+          sx={{
+            bgcolor: '#F0F7FC',
+            border: '1px solid #B6DCF2',
+            boxShadow: 'none',
+          }}
+        >
+          <CardContent
+            sx={{
+              p: { xs: 2, sm: 2.5 },
+              '&:last-child': { pb: { xs: 2, sm: 2.5 } },
+              display: 'flex',
+              flexDirection: { xs: 'column', sm: 'row' },
+              alignItems: { xs: 'flex-start', sm: 'center' },
+              justifyContent: 'space-between',
+              gap: 2,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
+              <PrivacyTipOutlined sx={{ color: '#0068A8', fontSize: 22, mt: 0.25 }} />
+              <Box>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#004B7A' }}>
+                  POPIA-Aligned Public Register
+                </Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
+                  Only the date, time, address, issue details, status, and days tracking are shown
+                  publicly. Resident names, contact numbers, meter numbers, and reference numbers are
+                  restricted to committee admins.
+                </Typography>
+              </Box>
+            </Box>
+            {onOpenAdminLogin && (
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={onOpenAdminLogin}
+                startIcon={<LockOutlined />}
+                sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              >
+                Admin Upload / Login
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {isAdmin && (
         <Box
@@ -955,92 +1410,349 @@ export function ReportedIssuesTab({
           sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}
         >
           <Card>
-            <CardContent sx={{ p: { xs: 2.25, sm: 3 } }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+            <Box
+              sx={{
+                px: { xs: 2.25, sm: 3 },
+                pt: 2,
+                pb: 1.25,
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1.5,
+                borderBottom: '1px solid rgba(145, 158, 171, 0.16)',
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <AdminPanelSettingsOutlined
                   sx={{ color: 'primary.main', fontSize: 22 }}
                   aria-hidden="true"
                 />
-                <Typography variant="h6" sx={{ color: 'text.primary' }}>
-                  Admin CSV Import
-                </Typography>
+                <Box>
+                  <Typography variant="h6" sx={{ color: 'text.primary', lineHeight: 1.2 }}>
+                    Admin Query Upload &amp; Manual Entry
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                    Manual Joburg Water &amp; City Power queries (no SePush pulls) · Signed in as{' '}
+                    {user?.email}
+                  </Typography>
+                </Box>
               </Box>
-              <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
-                Upload a CSV with columns: Date, Time, Name, Address, Contact no., Ref no., Meter
-                no., Details of issue, Category, Status, Notes. Rows are upserted on Ref no.
-              </Typography>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv,text/csv"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) processCsvFile(file);
-                }}
-              />
-
-              <Box
-                role="button"
-                tabIndex={0}
-                aria-label="Upload CSV file"
-                onClick={() => !uploadingCsv && fileInputRef.current?.click()}
-                onKeyDown={(e) => {
-                  if ((e.key === 'Enter' || e.key === ' ') && !uploadingCsv) {
-                    e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDragging(false);
-                  if (uploadingCsv) return;
-                  const file = e.dataTransfer.files?.[0];
-                  if (file) processCsvFile(file);
-                }}
-                sx={{
-                  border: '2px dashed',
-                  borderColor: isDragging ? 'primary.main' : 'rgba(145, 158, 171, 0.4)',
-                  borderRadius: 3,
-                  bgcolor: isDragging ? '#E6F2FA' : '#F9FAFB',
-                  px: 3,
-                  py: 3,
-                  textAlign: 'center',
-                  cursor: uploadingCsv ? 'wait' : 'pointer',
-                  transition: 'background-color 150ms ease, border-color 150ms ease',
-                  '&:hover': {
-                    borderColor: 'primary.main',
-                    bgcolor: '#F0F7FC',
-                  },
-                }}
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<DownloadRounded />}
+                onClick={downloadCsvTemplate}
+                sx={{ whiteSpace: 'nowrap' }}
               >
-                <CloudUploadOutlined
-                  sx={{ fontSize: 32, color: 'primary.main', mb: 0.75 }}
-                  aria-hidden="true"
-                />
-                <Typography variant="subtitle2" sx={{ color: 'text.primary', fontWeight: 600 }}>
-                  {uploadingCsv
-                    ? 'Parsing and upserting CSV...'
-                    : 'Drop CSV file here or click to browse'}
-                </Typography>
-                <Typography
-                  variant="caption"
-                  sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}
-                >
-                  Dates are automatically converted to YYYY-MM-DD format
-                </Typography>
-              </Box>
+                Download CSV Template
+              </Button>
+            </Box>
 
-              {csvFeedback && (
-                <Alert severity={csvFeedback.severity} sx={{ mt: 2 }}>
-                  {csvFeedback.text}
-                </Alert>
+            <Box sx={{ borderBottom: '1px solid rgba(145, 158, 171, 0.14)', px: { xs: 1, sm: 2 } }}>
+              <Tabs
+                value={entryMode}
+                onChange={(_, next: 'csv' | 'manual') => setEntryMode(next)}
+                aria-label="Admin entry method"
+                sx={{ minHeight: 42 }}
+              >
+                <Tab
+                  icon={<CloudUploadOutlined sx={{ fontSize: 18 }} />}
+                  iconPosition="start"
+                  label="CSV Bulk Upload"
+                  value="csv"
+                  sx={{ minHeight: 42, textTransform: 'none', fontWeight: 600 }}
+                />
+                <Tab
+                  icon={<AddRounded sx={{ fontSize: 18 }} />}
+                  iconPosition="start"
+                  label="Add / Paste Single Query"
+                  value="manual"
+                  sx={{ minHeight: 42, textTransform: 'none', fontWeight: 600 }}
+                />
+              </Tabs>
+            </Box>
+
+            <CardContent sx={{ p: { xs: 2.25, sm: 3 } }}>
+              {entryMode === 'csv' ? (
+                <Box>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
+                    Upload a CSV with resident query columns:{' '}
+                    <strong>
+                      Date, Time, Name, Address, Contact no., Ref no., Meter no., Details of issue
+                    </strong>{' '}
+                    (plus optional Category, Status, Notes, Resolved Date). Existing Ref nos. are
+                    updated; new rows are added.
+                  </Typography>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) processCsvFile(file);
+                    }}
+                  />
+
+                  <Box
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Upload CSV file"
+                    onClick={() => !uploadingCsv && fileInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && !uploadingCsv) {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDragging(false);
+                      if (uploadingCsv) return;
+                      const file = e.dataTransfer.files?.[0];
+                      if (file) processCsvFile(file);
+                    }}
+                    sx={{
+                      border: '2px dashed',
+                      borderColor: isDragging ? 'primary.main' : 'rgba(145, 158, 171, 0.4)',
+                      borderRadius: 3,
+                      bgcolor: isDragging ? '#E6F2FA' : '#F9FAFB',
+                      px: 3,
+                      py: 3,
+                      textAlign: 'center',
+                      cursor: uploadingCsv ? 'wait' : 'pointer',
+                      transition: 'background-color 150ms ease, border-color 150ms ease',
+                      '&:hover': {
+                        borderColor: 'primary.main',
+                        bgcolor: '#F0F7FC',
+                      },
+                    }}
+                  >
+                    <CloudUploadOutlined
+                      sx={{ fontSize: 32, color: 'primary.main', mb: 0.75 }}
+                      aria-hidden="true"
+                    />
+                    <Typography variant="subtitle2" sx={{ color: 'text.primary', fontWeight: 600 }}>
+                      {uploadingCsv
+                        ? 'Parsing and uploading CSV...'
+                        : 'Drop CSV file here or click to browse'}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}
+                    >
+                      Accepts standard columns or numbered labels (e.g. 1️⃣Date:, 8️⃣Details of issue:)
+                    </Typography>
+                  </Box>
+
+                  {csvFeedback && (
+                    <Alert severity={csvFeedback.severity} sx={{ mt: 2 }}>
+                      {csvFeedback.text}
+                    </Alert>
+                  )}
+                </Box>
+              ) : (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+                  <Box
+                    sx={{
+                      p: 2,
+                      borderRadius: 2.5,
+                      bgcolor: '#F9FAFB',
+                      border: '1px solid rgba(145, 158, 171, 0.24)',
+                    }}
+                  >
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                      Quick Paste from Resident Message
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
+                      Paste a resident&apos;s &quot;HELP US TO SERVE YOU BETTER&quot; message to
+                      auto-fill the 8 fields below.
+                    </Typography>
+                    <TextField
+                      multiline
+                      minRows={4}
+                      maxRows={8}
+                      fullWidth
+                      size="small"
+                      placeholder={RESIDENT_TEMPLATE_PLACEHOLDER}
+                      value={rawPasteText}
+                      onChange={(e) => setRawPasteText(e.target.value)}
+                      sx={{ bgcolor: '#FFFFFF' }}
+                    />
+                    <Box sx={{ mt: 1.25, display: 'flex', justifyContent: 'flex-end' }}>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={handleParseResidentPaste}
+                        disabled={!rawPasteText.trim()}
+                      >
+                        Fill fields from message
+                      </Button>
+                    </Box>
+                  </Box>
+
+                  <Box component="form" onSubmit={handleSaveManualEntry}>
+                    <Grid container spacing={1.5}>
+                      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                        <TextField
+                          label="1. Date"
+                          type="date"
+                          size="small"
+                          fullWidth
+                          required
+                          value={manualForm.report_date}
+                          onChange={(e) =>
+                            setManualForm((p) => ({ ...p, report_date: e.target.value }))
+                          }
+                          slotProps={{ inputLabel: { shrink: true } }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                        <TextField
+                          label="2. Time"
+                          type="time"
+                          size="small"
+                          fullWidth
+                          value={manualForm.report_time}
+                          onChange={(e) =>
+                            setManualForm((p) => ({ ...p, report_time: e.target.value }))
+                          }
+                          slotProps={{ inputLabel: { shrink: true } }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                        <TextField
+                          label="3. Name (Admin only)"
+                          size="small"
+                          fullWidth
+                          value={manualForm.full_name}
+                          onChange={(e) =>
+                            setManualForm((p) => ({ ...p, full_name: e.target.value }))
+                          }
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                        <TextField
+                          label="5. Contact no. (Admin only)"
+                          size="small"
+                          fullWidth
+                          value={manualForm.contact_no}
+                          onChange={(e) =>
+                            setManualForm((p) => ({ ...p, contact_no: e.target.value }))
+                          }
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          label="4. Address"
+                          size="small"
+                          fullWidth
+                          required
+                          value={manualForm.address}
+                          onChange={(e) =>
+                            setManualForm((p) => ({ ...p, address: e.target.value }))
+                          }
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 3 }}>
+                        <TextField
+                          label="6. Ref no. (Admin only)"
+                          size="small"
+                          fullWidth
+                          placeholder="Auto if blank"
+                          value={manualForm.ref_no}
+                          onChange={(e) =>
+                            setManualForm((p) => ({ ...p, ref_no: e.target.value }))
+                          }
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 3 }}>
+                        <TextField
+                          label="7. Meter no. (Admin only)"
+                          size="small"
+                          fullWidth
+                          value={manualForm.meter_no}
+                          onChange={(e) =>
+                            setManualForm((p) => ({ ...p, meter_no: e.target.value }))
+                          }
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          label="8. Details of issue"
+                          size="small"
+                          fullWidth
+                          required
+                          multiline
+                          minRows={2}
+                          value={manualForm.details}
+                          onChange={(e) =>
+                            setManualForm((p) => ({ ...p, details: e.target.value }))
+                          }
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 6, sm: 3 }}>
+                        <FormControl size="small" fullWidth>
+                          <Select
+                            value={manualForm.category}
+                            onChange={(e) =>
+                              setManualForm((p) => ({ ...p, category: e.target.value }))
+                            }
+                            inputProps={{ 'aria-label': 'Query category' }}
+                          >
+                            {ISSUE_CATEGORY_CHOICES.map((cat) => (
+                              <MenuItem key={cat} value={cat}>
+                                {cat}
+                              </MenuItem>
+                            ))}
+                          </Select>
+                        </FormControl>
+                      </Grid>
+                      <Grid size={{ xs: 6, sm: 3 }}>
+                        <FormControl size="small" fullWidth>
+                          <Select
+                            value={manualForm.status}
+                            onChange={(e) =>
+                              setManualForm((p) => ({ ...p, status: e.target.value }))
+                            }
+                            inputProps={{ 'aria-label': 'Query status' }}
+                          >
+                            {ISSUE_STATUS_CHOICES.map((st) => (
+                              <MenuItem key={st} value={st}>
+                                {st}
+                              </MenuItem>
+                            ))}
+                          </Select>
+                        </FormControl>
+                      </Grid>
+                    </Grid>
+
+                    <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
+                      <Button
+                        type="submit"
+                        variant="contained"
+                        disabled={savingManual}
+                        startIcon={<SaveRounded />}
+                      >
+                        {savingManual ? 'Saving Query...' : 'Save Query'}
+                      </Button>
+                    </Box>
+
+                    {manualFeedback && (
+                      <Alert severity={manualFeedback.severity} sx={{ mt: 2 }}>
+                        {manualFeedback.text}
+                      </Alert>
+                    )}
+                  </Box>
+                </Box>
               )}
             </CardContent>
           </Card>
@@ -1120,7 +1832,7 @@ export function ReportedIssuesTab({
             <StatCard
               title="Total Issues"
               value={summary.total}
-              subtitle={isAdmin ? 'Records in reported_issues' : 'Logged in public register'}
+              subtitle="Manual JW & City Power register"
               Icon={AssignmentOutlined}
               iconBg="#E6F2FA"
               iconColor="#0068A8"
@@ -1131,7 +1843,13 @@ export function ReportedIssuesTab({
             <StatCard
               title="Open Issues"
               value={summary.open}
-              subtitle="Awaiting resolution"
+              subtitle={
+                summary.oldestOpenDays !== null && summary.open > 0
+                  ? `Oldest open: ${summary.oldestOpenDays} ${
+                      summary.oldestOpenDays === 1 ? 'day' : 'days'
+                    }`
+                  : 'Awaiting resolution'
+              }
               Icon={HourglassEmptyRounded}
               iconBg={summary.open > 0 ? '#FFE9D5' : '#E6F4F1'}
               iconColor={summary.open > 0 ? '#C2410C' : '#007867'}
@@ -1155,16 +1873,18 @@ export function ReportedIssuesTab({
 
           <Grid size={{ xs: 6, lg: 3 }}>
             <StatCard
-              title="Average Resolution Time"
-              value={summary.avgResolutionText}
-              subtitle={
-                summary.timedResolvedCount > 0
-                  ? `Across ${summary.timedResolvedCount} resolved ${
-                      summary.timedResolvedCount === 1 ? 'issue' : 'issues'
-                    }`
-                  : 'From report date to resolution'
+              title="Days Since Resolved"
+              value={
+                summary.latestResolvedDays !== null
+                  ? `${summary.latestResolvedDays}d`
+                  : '—'
               }
-              Icon={ScheduleRounded}
+              subtitle={
+                summary.avgDaysSinceResolved !== null
+                  ? `Latest resolved · Avg ${summary.avgDaysSinceResolved}d ago · Fix time ${summary.avgResolutionText}`
+                  : 'Tracks days elapsed after resolution'
+              }
+              Icon={HistoryRounded}
               iconBg="#FFF5CC"
               iconColor="#B76E00"
             />
@@ -1239,7 +1959,11 @@ export function ReportedIssuesTab({
                 size="small"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search address, ref no., details..."
+                placeholder={
+                  isAdmin
+                    ? 'Search address, name, ref no., details...'
+                    : 'Search address, issue details...'
+                }
                 sx={{ width: { xs: '100%', lg: 320 } }}
                 slotProps={{
                   htmlInput: { 'aria-label': 'Search reported issues' },
@@ -1283,7 +2007,9 @@ export function ReportedIssuesTab({
           >
             <Box>
               <Typography id="jw-issues-table-heading" variant="h6" sx={{ color: 'text.primary' }}>
-                {isAdmin ? 'JW: reported water issues (Admin View)' : 'JW: reported water issues'}
+                {isAdmin
+                  ? 'JW & City Power: Reported Issues (Admin View)'
+                  : 'JW & City Power: Reported Issues'}
               </Typography>
               <Typography
                 variant="body2"
@@ -1322,7 +2048,7 @@ export function ReportedIssuesTab({
             >
               <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 500 }}>
                 {rows.length === 0
-                  ? 'No reported water issues have been published yet.'
+                  ? 'No reported issues have been uploaded yet.'
                   : 'No reported issues match the selected filters.'}
               </Typography>
             </Box>
@@ -1336,40 +2062,51 @@ export function ReportedIssuesTab({
             >
               <Table
                 size="small"
-                aria-label="Reported water issues table"
-                sx={{ minWidth: isAdmin ? 1380 : 1120 }}
+                aria-label="Reported issues table"
+                sx={{ minWidth: isAdmin ? 1520 : 880 }}
               >
                 <TableHead>
                   <TableRow sx={{ bgcolor: '#F4F6F8' }}>
-                    <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Report Date</TableCell>
+                    <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Date</TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Time</TableCell>
-                    <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      {isAdmin ? 'Full Name' : 'Initials'}
-                    </TableCell>
+                    {isAdmin && (
+                      <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Name</TableCell>
+                    )}
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Address</TableCell>
-                    <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      {isAdmin ? 'Contact No.' : 'Contact'}
-                    </TableCell>
-                    <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Ref No.</TableCell>
-                    <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      {isAdmin ? 'Meter No.' : 'Meter'}
-                    </TableCell>
+                    {isAdmin && (
+                      <>
+                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          Contact No.
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Ref No.</TableCell>
+                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          Meter No.
+                        </TableCell>
+                      </>
+                    )}
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Category</TableCell>
-                    <TableCell sx={{ fontWeight: 700, minWidth: 220 }}>Details</TableCell>
+                    <TableCell sx={{ fontWeight: 700, minWidth: 240 }}>Details of Issue</TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Status</TableCell>
                     {isAdmin && (
                       <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
                         Site Visit Date/Time
                       </TableCell>
                     )}
+                    {isAdmin && (
+                      <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        Resolved Date/Time
+                      </TableCell>
+                    )}
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      Resolution Duration
-                    </TableCell>
-                    <TableCell sx={{ fontWeight: 700, minWidth: isAdmin ? 220 : 180 }}>
-                      Committee Notes
+                      Days Open / Since Resolved
                     </TableCell>
                     {isAdmin && (
-                      <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Action</TableCell>
+                      <>
+                        <TableCell sx={{ fontWeight: 700, minWidth: 210 }}>
+                          Committee Notes
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Action</TableCell>
+                      </>
                     )}
                   </TableRow>
                 </TableHead>
@@ -1381,35 +2118,43 @@ export function ReportedIssuesTab({
                     const isSaving = savingRowKey === rowKey;
                     const feedback = rowFeedback[rowKey];
 
+                    const currentCategory = draft
+                      ? draft.category
+                      : normalizeCategoryValue(row.category, row.details ?? '');
                     const currentStatus = draft
                       ? draft.status
                       : normalizeStatusValue(row.status);
                     const statusStyle =
                       STATUS_STYLES[currentStatus.toLowerCase()] ?? STATUS_STYLES.reported;
 
-                    const categoryText = String(row.category ?? '').trim();
                     const categoryStyle =
-                      CATEGORY_STYLES[categoryText.toLowerCase()] ?? {
+                      CATEGORY_STYLES[currentCategory.toLowerCase()] ?? {
                         color: '#637381',
                         bg: '#F4F6F8',
                         border: '#DFE3E8',
                       };
 
-                    const resMs = getRowResolutionMs(row);
-                    const durationText = resMs !== null ? formatDurationMs(resMs) : '—';
+                    const previewRow: ReportedIssueRow = draft
+                      ? {
+                          ...row,
+                          status: draft.status,
+                          resolved_at: fromDatetimeLocalJHB(draft.resolved_at),
+                        }
+                      : row;
+                    const tracking = getDaysTrackingInfo(previewRow, currentStatus, now);
+
                     const siteVisitText = row.site_visit_datetime
                       ? formatDateTimeDisplay(row.site_visit_datetime)
                       : '';
 
-                    const displayName = isAdmin
-                      ? row.full_name || row.resident_initials || '—'
-                      : row.resident_initials || '—';
-                    const displayContact = isAdmin
-                      ? row.contact_no || row.masked_contact || '—'
-                      : row.masked_contact || '—';
-                    const displayMeter = isAdmin
-                      ? row.meter_no || row.masked_meter || '—'
-                      : row.masked_meter || '—';
+                    const trackingTextColor =
+                      tracking.tone === 'resolved'
+                        ? '#007867'
+                        : tracking.tone === 'urgent'
+                          ? '#C2410C'
+                          : tracking.tone === 'warning'
+                            ? '#B76E00'
+                            : 'text.primary';
 
                     return (
                       <TableRow
@@ -1423,37 +2168,70 @@ export function ReportedIssuesTab({
                         <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                           {formatTimeDisplay(row.report_time)}
                         </TableCell>
-                        <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
-                          {displayName}
-                        </TableCell>
-                        <TableCell sx={{ minWidth: 150 }}>{row.address || '—'}</TableCell>
-                        <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                          {displayContact}
-                        </TableCell>
-                        <TableCell
-                          sx={{
-                            whiteSpace: 'nowrap',
-                            fontVariantNumeric: 'tabular-nums',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {row.ref_no || '—'}
-                        </TableCell>
-                        <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                          {displayMeter}
-                        </TableCell>
+
+                        {isAdmin && (
+                          <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
+                            {row.full_name || row.resident_initials || '—'}
+                          </TableCell>
+                        )}
+
+                        <TableCell sx={{ minWidth: 170 }}>{row.address || '—'}</TableCell>
+
+                        {isAdmin && (
+                          <>
+                            <TableCell
+                              sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {row.contact_no || row.masked_contact || '—'}
+                            </TableCell>
+                            <TableCell
+                              sx={{
+                                whiteSpace: 'nowrap',
+                                fontVariantNumeric: 'tabular-nums',
+                                fontWeight: 600,
+                              }}
+                            >
+                              {row.ref_no || '—'}
+                            </TableCell>
+                            <TableCell
+                              sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {row.meter_no || row.masked_meter || '—'}
+                            </TableCell>
+                          </>
+                        )}
+
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                          {categoryText ? (
-                            <PillBadge label={categoryText} palette={categoryStyle} />
+                          {isAdmin ? (
+                            <Select
+                              size="small"
+                              value={currentCategory}
+                              disabled={isSaving}
+                              onChange={(e) =>
+                                handleDraftChange(rowKey, row, 'category', e.target.value)
+                              }
+                              inputProps={{ 'aria-label': `Category for ${row.ref_no || rowKey}` }}
+                              sx={{ minWidth: 125, bgcolor: '#FFFFFF', fontSize: '0.8125rem' }}
+                            >
+                              {ISSUE_CATEGORY_CHOICES.map((opt) => (
+                                <MenuItem key={opt} value={opt}>
+                                  {opt}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          ) : currentCategory ? (
+                            <PillBadge label={currentCategory} palette={categoryStyle} />
                           ) : (
                             '—'
                           )}
                         </TableCell>
+
                         <TableCell
-                          sx={{ minWidth: 220, whiteSpace: 'pre-line', wordBreak: 'break-word' }}
+                          sx={{ minWidth: 240, whiteSpace: 'pre-line', wordBreak: 'break-word' }}
                         >
                           {row.details || '—'}
                         </TableCell>
+
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
                           {isAdmin ? (
                             <Select
@@ -1526,71 +2304,101 @@ export function ReportedIssuesTab({
                           </TableCell>
                         )}
 
-                        <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                          {durationText}
-                        </TableCell>
-
-                        <TableCell
-                          sx={{
-                            minWidth: isAdmin ? 220 : 180,
-                            whiteSpace: 'pre-line',
-                            wordBreak: 'break-word',
-                          }}
-                        >
-                          {isAdmin ? (
+                        {isAdmin && (
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <TextField
+                              type="datetime-local"
                               size="small"
-                              multiline
-                              minRows={1}
-                              maxRows={3}
-                              fullWidth
-                              disabled={isSaving}
-                              placeholder="Add committee notes..."
-                              value={draft ? draft.committee_notes : row.committee_notes ?? ''}
+                              disabled={isSaving || currentStatus !== 'Resolved'}
+                              value={
+                                draft
+                                  ? draft.resolved_at
+                                  : toDatetimeLocalJHB(row.resolved_at)
+                              }
                               onChange={(e) =>
-                                handleDraftChange(rowKey, row, 'committee_notes', e.target.value)
+                                handleDraftChange(rowKey, row, 'resolved_at', e.target.value)
                               }
                               slotProps={{
                                 htmlInput: {
-                                  'aria-label': `Committee notes for ${row.ref_no || rowKey}`,
+                                  'aria-label': `Resolved datetime for ${row.ref_no || rowKey}`,
                                 },
                               }}
-                              sx={{ bgcolor: '#FFFFFF' }}
+                              sx={{ minWidth: 195, bgcolor: '#FFFFFF' }}
                             />
-                          ) : (
-                            row.committee_notes || '—'
-                          )}
+                          </TableCell>
+                        )}
+
+                        <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                          <Typography
+                            variant="body2"
+                            sx={{ fontWeight: 700, color: trackingTextColor }}
+                          >
+                            {tracking.primaryText}
+                          </Typography>
+                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                            {tracking.secondaryText}
+                          </Typography>
                         </TableCell>
 
                         {isAdmin && (
-                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                              <Button
+                          <>
+                            <TableCell
+                              sx={{
+                                minWidth: 210,
+                                whiteSpace: 'pre-line',
+                                wordBreak: 'break-word',
+                              }}
+                            >
+                              <TextField
                                 size="small"
-                                variant="contained"
-                                disabled={!hasChanges || isSaving}
-                                startIcon={<SaveRounded sx={{ fontSize: 16 }} />}
-                                onClick={() => handleSaveRow(row, rowKey)}
-                                sx={{ minHeight: 34, px: 1.5 }}
-                              >
-                                {isSaving ? 'Saving...' : 'Save'}
-                              </Button>
-                              {feedback && (
-                                <Typography
-                                  variant="caption"
-                                  sx={{
-                                    color:
-                                      feedback.severity === 'error'
-                                        ? 'error.main'
-                                        : 'secondary.main',
-                                    fontWeight: 600,
-                                  }}
+                                multiline
+                                minRows={1}
+                                maxRows={3}
+                                fullWidth
+                                disabled={isSaving}
+                                placeholder="Add committee notes..."
+                                value={draft ? draft.committee_notes : row.committee_notes ?? ''}
+                                onChange={(e) =>
+                                  handleDraftChange(rowKey, row, 'committee_notes', e.target.value)
+                                }
+                                slotProps={{
+                                  htmlInput: {
+                                    'aria-label': `Committee notes for ${row.ref_no || rowKey}`,
+                                  },
+                                }}
+                                sx={{ bgcolor: '#FFFFFF' }}
+                              />
+                            </TableCell>
+
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                                <Button
+                                  size="small"
+                                  variant="contained"
+                                  disabled={!hasChanges || isSaving}
+                                  startIcon={<SaveRounded sx={{ fontSize: 16 }} />}
+                                  onClick={() => handleSaveRow(row, rowKey)}
+                                  sx={{ minHeight: 34, px: 1.5 }}
                                 >
-                                  {feedback.text}
-                                </Typography>
-                              )}
-                            </Box>
-                          </TableCell>
+                                  {isSaving ? 'Saving...' : 'Save'}
+                                </Button>
+                                {feedback && (
+                                  <Typography
+                                    variant="caption"
+                                    sx={{
+                                      color:
+                                        feedback.severity === 'error'
+                                          ? 'error.main'
+                                          : 'secondary.main',
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    {feedback.text}
+                                  </Typography>
+                                )}
+                              </Box>
+                            </TableCell>
+                          </>
                         )}
                       </TableRow>
                     );
