@@ -1,0 +1,30 @@
+name: Collect water reports
+
+on:
+  schedule:
+    - cron: "0 2 * * *"   # 02:00 UTC = 04:00 South African time, every day
+  workflow_dispatch:       # lets you also start it by hand from the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Collect and build reports
+        run: python collector.py run
+        env:
+          SEPUSH_TOKEN: ${{ secrets.SEPUSH_TOKEN }}
+      - name: Save results to the repository
+        run: |
+          git config user.name "water-tracker"
+          git config user.email "water-tracker@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "Update data $(date -u +%F)"
+          git push
