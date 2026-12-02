@@ -305,9 +305,115 @@ def open_db():
       credits_remaining INTEGER,
       details TEXT
     );
+    CREATE TRIGGER IF NOT EXISTS prevent_delete_notes
+      BEFORE DELETE ON notes
+      BEGIN SELECT RAISE(ABORT, 'Deletion disabled: notes is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS prevent_delete_runs
+      BEFORE DELETE ON runs
+      BEGIN SELECT RAISE(ABORT, 'Deletion disabled: runs is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS prevent_delete_buckets
+      BEFORE DELETE ON buckets_raw
+      BEGIN SELECT RAISE(ABORT, 'Deletion disabled: buckets_raw is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS prevent_delete_pulls
+      BEFORE DELETE ON pulls
+      BEGIN SELECT RAISE(ABORT, 'Deletion disabled: pulls is append-only'); END;
     """
     )
     return db
+
+
+def reconcile_existing_csvs(db, areas):
+    """Merge any rows present in existing CSVs on disk into water.db so nothing is ever lost."""
+    area_id_of = {n: a.get("area_id") or KNOWN_IDS.get(n) or n for n, a in areas.items()}
+
+    notes_csv = DATA / "notes.csv"
+    if notes_csv.exists():
+        with open(notes_csv, "r", newline="") as f:
+            for row in csv.DictReader(f):
+                suburb = (row.get("suburb") or "").strip()
+                created = (row.get("created") or "").strip()
+                body = row.get("body") or ""
+                if not suburb or not created:
+                    continue
+                area_id = area_id_of.get(suburb, suburb)
+                db.execute(
+                    """INSERT INTO notes VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                       ON CONFLICT(area_id, created, body) DO NOTHING""",
+                    (
+                        area_id,
+                        suburb,
+                        (row.get("ward") or "").strip(),
+                        created,
+                        (row.get("last_active") or "").strip() or None,
+                        body,
+                        row.get("streets") or "",
+                        row.get("infrastructure") or "",
+                        int(row.get("supply_issue") or 0),
+                        (row.get("source_type") or "other").strip() or "other",
+                        created,
+                    ),
+                )
+
+    runs_csv = DATA / "runs.csv"
+    if runs_csv.exists():
+        existing_runs = set(
+            db.execute("SELECT suburb, fetched_at FROM runs").fetchall()
+        )
+        with open(runs_csv, "r", newline="") as f:
+            for row in csv.DictReader(f):
+                suburb = (row.get("suburb") or "").strip()
+                fetched_at = (row.get("fetched_at") or "").strip()
+                if not suburb or not fetched_at or (suburb, fetched_at) in existing_runs:
+                    continue
+                raw_cur = (row.get("current_reports") or "").strip()
+                cur_val = int(raw_cur) if raw_cur.isdigit() else None
+                db.execute(
+                    "INSERT INTO runs VALUES (?,?,?,?,?,?,?)",
+                    (
+                        area_id_of.get(suburb, suburb),
+                        suburb,
+                        fetched_at,
+                        (row.get("health") or "").strip() or None,
+                        cur_val,
+                        0,
+                        0,
+                    ),
+                )
+                existing_runs.add((suburb, fetched_at))
+
+    pulls_csv = DATA / "pulls.csv"
+    if pulls_csv.exists():
+        existing_pulls = set(
+            db.execute("SELECT pulled_at, command, status FROM pulls").fetchall()
+        )
+        with open(pulls_csv, "r", newline="") as f:
+            for row in csv.DictReader(f):
+                pulled_at = (row.get("pulled_at") or "").strip()
+                command = (row.get("command") or "run").strip()
+                status = (row.get("status") or "Unknown").strip()
+                if not pulled_at or (pulled_at, command, status) in existing_pulls:
+                    continue
+                def _opt_int(val):
+                    s = (val or "").strip()
+                    return int(s) if s.isdigit() else None
+                db.execute(
+                    """INSERT INTO pulls (pulled_at, command, status, areas_attempted, areas_succeeded,
+                                          new_notes, credits_remaining, details)
+                       VALUES (?,?,?,?,?,?,?,?)""",
+                    (
+                        pulled_at,
+                        command,
+                        status,
+                        _opt_int(row.get("areas_attempted")) or 0,
+                        _opt_int(row.get("areas_succeeded")) or 0,
+                        _opt_int(row.get("new_notes")) or 0,
+                        _opt_int(row.get("credits_remaining")),
+                        row.get("details") or "",
+                    ),
+                )
+                existing_pulls.add((pulled_at, command, status))
+
+    db.commit()
 
 
 def store(db, name, a, data, now):
@@ -423,14 +529,32 @@ def record_pull(db, pulled_at, command, status, attempted, succeeded, new_notes,
     db.commit()
 
 
-def _write_csv_atomic(fname, header, rows_iter):
+def _count_csv_rows(path):
+    if not path.exists():
+        return 0
+    with open(path, "r", newline="") as f:
+        reader = csv.reader(f)
+        rows = list(reader)
+        return max(0, len(rows) - 1)
+
+
+def _write_csv_atomic(fname, header, rows_iter, prevent_shrink=False):
     DATA.mkdir(exist_ok=True)
+    rows_list = list(rows_iter)
+    target = DATA / fname
+    if prevent_shrink and target.exists():
+        existing_count = _count_csv_rows(target)
+        if len(rows_list) < existing_count:
+            print(
+                f"SAFETY GUARD: refused to overwrite {fname} ({len(rows_list)} rows < existing {existing_count} rows)."
+            )
+            return
     tmp = DATA / f".{fname}.tmp"
     with open(tmp, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(header)
-        w.writerows(rows_iter)
-    os.replace(tmp, DATA / fname)
+        w.writerows(rows_list)
+    os.replace(tmp, target)
 
 
 # ---------- trends ----------
@@ -479,7 +603,7 @@ def report():
 
 
 def export_for_dashboard(db):
-    """Flat CSV files that a web dashboard can read directly."""
+    """Flat CSV files that a web dashboard can read directly (append-only, never shrinks)."""
     ward_of = {n: a["ward"] for n, a in load_areas().items()}
     _write_csv_atomic(
         "notes.csv",
@@ -498,6 +622,7 @@ def export_for_dashboard(db):
             "SELECT suburb, ward, created, last_active, body, streets, infrastructure, "
             "supply_issue, source_type FROM notes ORDER BY created DESC"
         ),
+        prevent_shrink=True,
     )
     _write_csv_atomic(
         "runs.csv",
@@ -508,6 +633,7 @@ def export_for_dashboard(db):
                 "SELECT suburb, fetched_at, health, current_reports FROM runs ORDER BY fetched_at"
             )
         ),
+        prevent_shrink=True,
     )
     _write_csv_atomic(
         "pulls.csv",
@@ -525,6 +651,7 @@ def export_for_dashboard(db):
             "SELECT pulled_at, command, status, areas_attempted, areas_succeeded, "
             "new_notes, credits_remaining, details FROM pulls ORDER BY pulled_at DESC, id DESC"
         ),
+        prevent_shrink=True,
     )
 
 
@@ -537,6 +664,7 @@ def main():
     areas = load_areas()
     save_areas(areas)
     db = open_db()
+    reconcile_existing_csvs(db, areas)
     pulled_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     collect_stats = None

@@ -21,6 +21,17 @@ interface FilterBarProps {
   onSupplyOnlyChange: (value: boolean) => void;
 }
 
+const TIME_RANGE_OPTIONS: Array<{ value: TimeRange; label: string }> = [
+  { value: '1d', label: 'Day' },
+  { value: '7d', label: 'Week' },
+  { value: 'this_month', label: 'This month (from 1st)' },
+  { value: '30d', label: 'Last 30 days' },
+  { value: '3m', label: '3 months' },
+  { value: '6m', label: '6 months' },
+  { value: '1y', label: '1 year' },
+  { value: 'all', label: 'All time' },
+];
+
 export function FilterBar({
   wardFilter,
   onWardChange,
@@ -46,107 +57,79 @@ export function FilterBar({
       }}
     >
       <Container maxWidth="lg" sx={{ py: 1.25 }}>
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: { xs: 'column', lg: 'row' },
-            alignItems: { xs: 'stretch', lg: 'center' },
-            justifyContent: 'space-between',
-            gap: { xs: 1, lg: 2 },
-          }}
-        >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-            <ToggleButtonGroup
-              value={wardFilter}
-              exclusive
-              size="small"
-              onChange={(_, val: WardFilter | null) => {
-                if (val !== null) onWardChange(val);
-              }}
-              aria-label="Ward filter"
-              sx={{ flexShrink: 0 }}
-            >
-              <ToggleButton
-                value="all"
-                sx={{ minHeight: 40, px: { xs: 1.25, sm: 1.75 }, whiteSpace: 'nowrap' }}
-              >
-                All wards
-              </ToggleButton>
-              <ToggleButton
-                value="54"
-                sx={{ minHeight: 40, px: { xs: 1.25, sm: 1.75 }, whiteSpace: 'nowrap' }}
-              >
-                Ward 54
-              </ToggleButton>
-              <ToggleButton
-                value="55"
-                sx={{ minHeight: 40, px: { xs: 1.25, sm: 1.75 }, whiteSpace: 'nowrap' }}
-              >
-                Ward 55
-              </ToggleButton>
-            </ToggleButtonGroup>
-
-            <FormControl size="small" sx={{ flex: 1, minWidth: 130, maxWidth: { lg: 230 } }}>
-              <Select
-                id="suburb-select"
-                value={suburbFilter}
-                onChange={(e) => onSuburbChange(e.target.value)}
-                inputProps={{ 'aria-label': 'Filter by suburb' }}
-                sx={{
-                  minHeight: 40,
-                  borderRadius: 2.5,
-                  bgcolor: '#FFFFFF',
-                  fontSize: { xs: '0.8125rem', sm: '0.875rem' },
-                  fontWeight: 500,
-                }}
-              >
-                <MenuItem value="all">All suburbs</MenuItem>
-                {suburbOptions.map((suburb) => (
-                  <MenuItem key={suburb} value={suburb}>
-                    {suburb}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Box>
-
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           <Box
             sx={{
               display: 'flex',
+              flexWrap: 'wrap',
               alignItems: 'center',
-              justifyContent: { xs: 'space-between', lg: 'flex-end' },
-              gap: 1.5,
+              justifyContent: 'space-between',
+              gap: 1.25,
             }}
           >
-            <ToggleButtonGroup
-              value={timeRange}
-              exclusive
-              size="small"
-              onChange={(_, val: TimeRange | null) => {
-                if (val !== null) onTimeRangeChange(val);
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 1,
+                flex: '1 1 320px',
+                minWidth: 0,
               }}
-              aria-label="Time range filter"
-              sx={{ flexShrink: 0 }}
             >
-              <ToggleButton
-                value="7d"
-                sx={{ minHeight: 40, px: { xs: 1.25, sm: 1.75 }, whiteSpace: 'nowrap' }}
+              <ToggleButtonGroup
+                value={wardFilter}
+                exclusive
+                size="small"
+                onChange={(_, val: WardFilter | null) => {
+                  if (val !== null) onWardChange(val);
+                }}
+                aria-label="Ward filter"
+                sx={{ flexShrink: 0 }}
               >
-                Last 7 days
-              </ToggleButton>
-              <ToggleButton
-                value="30d"
-                sx={{ minHeight: 40, px: { xs: 1.25, sm: 1.75 }, whiteSpace: 'nowrap' }}
-              >
-                Last 30 days
-              </ToggleButton>
-              <ToggleButton
-                value="all"
-                sx={{ minHeight: 40, px: { xs: 1.25, sm: 1.75 }, whiteSpace: 'nowrap' }}
-              >
-                All time
-              </ToggleButton>
-            </ToggleButtonGroup>
+                <ToggleButton
+                  value="all"
+                  sx={{ minHeight: 38, px: { xs: 1.25, sm: 1.75 }, whiteSpace: 'nowrap' }}
+                >
+                  All wards
+                </ToggleButton>
+                <ToggleButton
+                  value="54"
+                  sx={{ minHeight: 38, px: { xs: 1.25, sm: 1.75 }, whiteSpace: 'nowrap' }}
+                >
+                  Ward 54
+                </ToggleButton>
+                <ToggleButton
+                  value="55"
+                  sx={{ minHeight: 38, px: { xs: 1.25, sm: 1.75 }, whiteSpace: 'nowrap' }}
+                >
+                  Ward 55
+                </ToggleButton>
+              </ToggleButtonGroup>
+
+              <FormControl size="small" sx={{ flex: 1, minWidth: 140, maxWidth: { sm: 240 } }}>
+                <Select
+                  id="suburb-select"
+                  value={suburbFilter}
+                  onChange={(e) => onSuburbChange(e.target.value)}
+                  inputProps={{ 'aria-label': 'Filter by suburb' }}
+                  sx={{
+                    minHeight: 38,
+                    borderRadius: 2.5,
+                    bgcolor: '#FFFFFF',
+                    fontSize: { xs: '0.8125rem', sm: '0.875rem' },
+                    fontWeight: 500,
+                  }}
+                >
+                  <MenuItem value="all">All suburbs</MenuItem>
+                  {suburbOptions.map((suburb) => (
+                    <MenuItem key={suburb} value={suburb}>
+                      {suburb}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Box>
 
             <FormControlLabel
               control={
@@ -159,7 +142,7 @@ export function FilterBar({
               label="Supply notes only"
               sx={{
                 m: 0,
-                minHeight: 40,
+                minHeight: 38,
                 '& .MuiFormControlLabel-label': {
                   fontSize: { xs: '0.75rem', sm: '0.875rem' },
                   fontWeight: 500,
@@ -168,6 +151,42 @@ export function FilterBar({
                 },
               }}
             />
+          </Box>
+
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            <ToggleButtonGroup
+              value={timeRange}
+              exclusive
+              size="small"
+              onChange={(_, val: TimeRange | null) => {
+                if (val !== null) onTimeRangeChange(val);
+              }}
+              aria-label="Time range filter"
+              sx={{
+                flexWrap: 'wrap',
+                gap: 0.5,
+                '& .MuiToggleButtonGroup-grouped': {
+                  border: '1px solid rgba(145, 158, 171, 0.28) !important',
+                  borderRadius: '10px !important',
+                  ml: '0 !important',
+                },
+              }}
+            >
+              {TIME_RANGE_OPTIONS.map((opt) => (
+                <ToggleButton
+                  key={opt.value}
+                  value={opt.value}
+                  sx={{
+                    minHeight: 34,
+                    px: { xs: 1.15, sm: 1.5 },
+                    fontSize: { xs: '0.75rem', sm: '0.8125rem' },
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {opt.label}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
           </Box>
         </Box>
       </Container>

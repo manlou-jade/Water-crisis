@@ -48,7 +48,12 @@ export function TrendChart({
               Trend over time
             </Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
-              {scopeLabel} · {granularity === 'weekly' ? 'ISO weeks' : 'Calendar months'}
+              {scopeLabel} ·{' '}
+              {granularity === 'daily'
+                ? 'Daily (SAST)'
+                : granularity === 'weekly'
+                  ? 'ISO weeks'
+                  : 'Calendar months'}
             </Typography>
           </Box>
 
@@ -61,6 +66,9 @@ export function TrendChart({
             }}
             aria-label="Trend grouping"
           >
+            <ToggleButton value="daily" sx={{ minHeight: 38, px: 1.5 }}>
+              Daily
+            </ToggleButton>
             <ToggleButton value="weekly" sx={{ minHeight: 38, px: 1.5 }}>
               Weekly
             </ToggleButton>

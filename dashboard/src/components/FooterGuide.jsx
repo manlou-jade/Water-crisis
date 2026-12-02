@@ -10,7 +10,7 @@ import TableViewOutlined from '@mui/icons-material/TableViewOutlined';
 import { SHEET_URL } from '../config';
 import { HealthBadge } from './HealthBadge';
 
-export function FooterGuide() {
+export function FooterGuide({ isAdmin = false }) {
   const hasSheetUrl = Boolean(SHEET_URL && SHEET_URL.trim() !== '');
 
   return (
@@ -63,7 +63,7 @@ export function FooterGuide() {
           </Grid>
         </Grid>
 
-        {hasSheetUrl && (
+        {isAdmin && hasSheetUrl && (
           <>
             <Divider sx={{ my: 4 }} />
 
@@ -108,6 +108,18 @@ export function FooterGuide() {
           Counts come from community-sourced reports and notes. They show what people reported, not
           confirmed outages. Street and reservoir names are detected automatically and may contain
           errors.
+        </Typography>
+
+        <Typography variant="body2" sx={{ mt: 1.5, color: 'text.secondary', lineHeight: 1.6 }}>
+          Need more information or want data updated or removed on this dashboard? Email{' '}
+          <Link
+            href="mailto:grow@manlou.co.za"
+            underline="hover"
+            sx={{ fontWeight: 600, color: 'primary.main' }}
+          >
+            grow@manlou.co.za
+          </Link>
+          .
         </Typography>
 
         <Typography variant="caption" sx={{ display: 'block', mt: 2, color: 'text.secondary' }}>

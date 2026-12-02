@@ -72,7 +72,7 @@ export default function App() {
   const [suburbFilter, setSuburbFilter] = useState<string>('all');
   const [timeRange, setTimeRange] = useState<TimeRange>('30d');
   const [supplyOnly, setSupplyOnly] = useState<boolean>(true);
-  const [trendGranularity, setTrendGranularity] = useState<TrendGranularity>('weekly');
+  const [trendGranularity, setTrendGranularity] = useState<TrendGranularity>('daily');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const fetchDashboardData = useCallback(async (isBackground = false) => {
@@ -547,7 +547,7 @@ export default function App() {
         </Container>
       )}
 
-      <FooterGuide />
+      <FooterGuide isAdmin={Boolean(user)} />
 
       <AdminLoginDialog open={loginDialogOpen} onClose={() => setLoginDialogOpen(false)} />
     </Box>

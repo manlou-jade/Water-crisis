@@ -1,6 +1,6 @@
 export type WardFilter = 'all' | '54' | '55';
-export type TimeRange = '7d' | '30d' | 'all';
-export type TrendGranularity = 'weekly' | 'monthly';
+export type TimeRange = '1d' | '7d' | 'this_month' | '30d' | '3m' | '6m' | '1y' | 'all';
+export type TrendGranularity = 'daily' | 'weekly' | 'monthly';
 export type HealthState = 'HEALTHY' | 'DEGRADED' | 'CRITICAL' | 'UNKNOWN';
 export type SourceType = 'official_mention' | 'other';
 

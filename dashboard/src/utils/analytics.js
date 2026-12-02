@@ -1,11 +1,15 @@
 import Papa from 'papaparse';
 import {
+  enumerateDaysBetween,
   enumerateISOWeeksBetween,
   enumerateMonthsBetween,
+  formatDayFullLabel,
+  formatDayShortLabel,
   formatISOWeekFullLabel,
   formatISOWeekShortLabel,
   formatMonthFullLabel,
   formatMonthShortLabel,
+  getDayKeyJHB,
   getISOWeekKeyJHB,
   getLast4ISOWeeks,
   getMonthKeyJHB,
@@ -292,7 +296,12 @@ export function computeTrendData(dedupedNotes, granularity) {
   for (const n of dedupedNotes) {
     const dt = parseIsoTimestamp(n.created);
     if (!dt) continue;
-    const key = granularity === 'weekly' ? getISOWeekKeyJHB(dt) : getMonthKeyJHB(dt);
+    const key =
+      granularity === 'daily'
+        ? getDayKeyJHB(dt)
+        : granularity === 'weekly'
+          ? getISOWeekKeyJHB(dt)
+          : getMonthKeyJHB(dt);
     const cur = buckets.get(key) ?? { count: 0, officialCount: 0 };
     cur.count += 1;
     if (n.source_type === 'official_mention') cur.officialCount += 1;
@@ -303,17 +312,28 @@ export function computeTrendData(dedupedNotes, granularity) {
   if (sortedKeys.length === 0) return [];
 
   const allKeys =
-    granularity === 'weekly'
-      ? enumerateISOWeeksBetween(sortedKeys[0], sortedKeys[sortedKeys.length - 1])
-      : enumerateMonthsBetween(sortedKeys[0], sortedKeys[sortedKeys.length - 1]);
+    granularity === 'daily'
+      ? enumerateDaysBetween(sortedKeys[0], sortedKeys[sortedKeys.length - 1])
+      : granularity === 'weekly'
+        ? enumerateISOWeeksBetween(sortedKeys[0], sortedKeys[sortedKeys.length - 1])
+        : enumerateMonthsBetween(sortedKeys[0], sortedKeys[sortedKeys.length - 1]);
 
   return allKeys.map((key) => {
     const data = buckets.get(key) ?? { count: 0, officialCount: 0 };
     return {
       key,
-      label: granularity === 'weekly' ? formatISOWeekShortLabel(key) : formatMonthShortLabel(key),
+      label:
+        granularity === 'daily'
+          ? formatDayShortLabel(key)
+          : granularity === 'weekly'
+            ? formatISOWeekShortLabel(key)
+            : formatMonthShortLabel(key),
       fullLabel:
-        granularity === 'weekly' ? formatISOWeekFullLabel(key) : formatMonthFullLabel(key),
+        granularity === 'daily'
+          ? formatDayFullLabel(key)
+          : granularity === 'weekly'
+            ? formatISOWeekFullLabel(key)
+            : formatMonthFullLabel(key),
       count: data.count,
       officialCount: data.officialCount,
     };

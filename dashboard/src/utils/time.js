@@ -153,6 +153,72 @@ export function enumerateISOWeeksBetween(startKey, endKey) {
   return keys;
 }
 
+export function getDayKeyJHB(date) {
+  const { year, month, day } = getJHBDateParts(date);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function formatDayShortLabel(dayKey) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!match) return dayKey;
+  const d = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+  return new Intl.DateTimeFormat('en-ZA', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+  }).format(d);
+}
+
+export function formatDayFullLabel(dayKey) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!match) return dayKey;
+  const d = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+  return new Intl.DateTimeFormat('en-ZA', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(d);
+}
+
+export function enumerateDaysBetween(startKey, endKey) {
+  const startMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startKey);
+  const endMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(endKey);
+  if (!startMatch || !endMatch) return [startKey];
+
+  const startMs = Date.UTC(Number(startMatch[1]), Number(startMatch[2]) - 1, Number(startMatch[3]));
+  const endMs = Date.UTC(Number(endMatch[1]), Number(endMatch[2]) - 1, Number(endMatch[3]));
+  if (startMs > endMs) return [startKey];
+
+  const spanDays = Math.floor((endMs - startMs) / 86400000);
+  if (spanDays > 370) {
+    // Cap empty-day padding to ~1 year for large all-time ranges
+    const cappedStart = endMs - 365 * 86400000;
+    const keys = [];
+    for (let cursor = cappedStart; cursor <= endMs; cursor += 86400000) {
+      const d = new Date(cursor);
+      keys.push(
+        `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+          d.getUTCDate()
+        ).padStart(2, '0')}`
+      );
+    }
+    return keys;
+  }
+
+  const keys = [];
+  for (let cursor = startMs; cursor <= endMs; cursor += 86400000) {
+    const d = new Date(cursor);
+    keys.push(
+      `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+        d.getUTCDate()
+      ).padStart(2, '0')}`
+    );
+  }
+  return keys;
+}
+
 export function enumerateMonthsBetween(startKey, endKey) {
   const startMatch = /^(\d{4})-(\d{2})$/.exec(startKey);
   const endMatch = /^(\d{4})-(\d{2})$/.exec(endKey);
@@ -177,8 +243,45 @@ export function enumerateMonthsBetween(startKey, endKey) {
   return keys;
 }
 
+function subtractMonthsJHB(now, months) {
+  const { year, month, day } = getJHBDateParts(now);
+  const totalMonths = year * 12 + (month - 1) - months;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonthIndex = ((totalMonths % 12) + 12) % 12;
+  const maxDayInTarget = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(day, maxDayInTarget);
+  const iso = `${targetYear}-${String(targetMonthIndex + 1).padStart(2, '0')}-${String(
+    clampedDay
+  ).padStart(2, '0')}T00:00:00+02:00`;
+  return new Date(iso);
+}
+
 export function isWithinTimeRange(date, range, now) {
   if (range === 'all') return true;
-  const days = range === '7d' ? 7 : 30;
-  return date.getTime() >= now.getTime() - days * 86400000;
+  if (range === '1d') {
+    return date.getTime() >= now.getTime() - 86400000;
+  }
+  if (range === '7d') {
+    return date.getTime() >= now.getTime() - 7 * 86400000;
+  }
+  if (range === 'this_month') {
+    const { year, month } = getJHBDateParts(now);
+    const startOfMonth = new Date(
+      `${year}-${String(month).padStart(2, '0')}-01T00:00:00+02:00`
+    );
+    return date.getTime() >= startOfMonth.getTime();
+  }
+  if (range === '30d') {
+    return date.getTime() >= now.getTime() - 30 * 86400000;
+  }
+  if (range === '3m') {
+    return date.getTime() >= subtractMonthsJHB(now, 3).getTime();
+  }
+  if (range === '6m') {
+    return date.getTime() >= subtractMonthsJHB(now, 6).getTime();
+  }
+  if (range === '1y') {
+    return date.getTime() >= subtractMonthsJHB(now, 12).getTime();
+  }
+  return true;
 }
