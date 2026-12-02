@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -7,6 +6,7 @@ import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
+import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import WaterDropRounded from '@mui/icons-material/WaterDropRounded';
 import { FilterBar } from './components/FilterBar';
@@ -18,7 +18,6 @@ import { SummaryCards } from './components/SummaryCards';
 import { TopMentions } from './components/TopMentions';
 import { TrendChart } from './components/TrendChart';
 import { NOTES_CSV_URL, RUNS_CSV_URL } from './config.js';
-import { getSampleCsvStrings } from './data/sampleData';
 import type {
   NoteRow,
   RunRow,
@@ -55,7 +54,6 @@ export default function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [isSampleData, setIsSampleData] = useState<boolean>(false);
 
   const [wardFilter, setWardFilter] = useState<WardFilter>('all');
   const [suburbFilter, setSuburbFilter] = useState<string>('all');
@@ -64,54 +62,41 @@ export default function App() {
   const [trendGranularity, setTrendGranularity] = useState<TrendGranularity>('weekly');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const loadSampleFallback = useCallback((errorMsg: string | null = null) => {
-    const { notesCsv, runsCsv } = getSampleCsvStrings();
-    setNotes(parseNotesCsv(notesCsv));
-    setRuns(parseRunsCsv(runsCsv));
-    setIsSampleData(true);
-    setFetchError(errorMsg);
-    setLoading(false);
-    setRefreshing(false);
+  const fetchDashboardData = useCallback(async (isBackground = false) => {
+    if (isBackground) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setFetchError(null);
+
+    try {
+      const ts = Date.now();
+      const [notesRes, runsRes] = await Promise.all([
+        fetch(withCacheBust(NOTES_CSV_URL, ts), { cache: 'no-store' }),
+        fetch(withCacheBust(RUNS_CSV_URL, ts), { cache: 'no-store' }),
+      ]);
+
+      if (!notesRes.ok) {
+        throw new Error(`Could not load notes.csv (HTTP ${notesRes.status}).`);
+      }
+      if (!runsRes.ok) {
+        throw new Error(`Could not load runs.csv (HTTP ${runsRes.status}).`);
+      }
+
+      const [notesText, runsText] = await Promise.all([notesRes.text(), runsRes.text()]);
+      setNotes(parseNotesCsv(notesText));
+      setRuns(parseRunsCsv(runsText));
+      setFetchError(null);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to fetch community water data.';
+      setFetchError(msg);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
-
-  const fetchDashboardData = useCallback(
-    async (isBackground = false) => {
-      if (isBackground) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
-
-      try {
-        const ts = Date.now();
-        const [notesRes, runsRes] = await Promise.all([
-          fetch(withCacheBust(NOTES_CSV_URL, ts), { cache: 'no-store' }),
-          fetch(withCacheBust(RUNS_CSV_URL, ts), { cache: 'no-store' }),
-        ]);
-
-        if (!notesRes.ok) {
-          throw new Error(`Could not load notes.csv (HTTP ${notesRes.status}).`);
-        }
-        if (!runsRes.ok) {
-          throw new Error(`Could not load runs.csv (HTTP ${runsRes.status}).`);
-        }
-
-        const [notesText, runsText] = await Promise.all([notesRes.text(), runsRes.text()]);
-        setNotes(parseNotesCsv(notesText));
-        setRuns(parseRunsCsv(runsText));
-        setIsSampleData(false);
-        setFetchError(null);
-      } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : 'Unable to fetch community water data.';
-        loadSampleFallback(msg);
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [loadSampleFallback]
-  );
 
   useEffect(() => {
     fetchDashboardData(false);
@@ -197,7 +182,7 @@ export default function App() {
     }
   }, []);
 
-  const hasNoDataAtAll = !loading && !isSampleData && notes.length === 0 && runs.length === 0;
+  const hasNoDataAtAll = !loading && !fetchError && notes.length === 0 && runs.length === 0;
 
   return (
     <Box
@@ -286,47 +271,6 @@ export default function App() {
         </Container>
       </Box>
 
-      {isSampleData && (
-        <Alert
-          severity="warning"
-          sx={{
-            borderRadius: 0,
-            borderBottom: '1px solid #F2D379',
-            bgcolor: '#FFF5CC',
-            color: '#5D3A00',
-            '& .MuiAlert-message': { width: '100%' },
-          }}
-        >
-          <Container
-            maxWidth="lg"
-            disableGutters
-            sx={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 1.5,
-            }}
-          >
-            <Typography variant="body2" sx={{ fontWeight: 500 }}>
-              <strong>Sample data:</strong>{' '}
-              {fetchError
-                ? `${fetchError} Showing built-in sample data until live CSV files are available in the repository.`
-                : 'Showing built-in sample data.'}
-            </Typography>
-            <Button
-              size="small"
-              variant="contained"
-              color="warning"
-              onClick={() => fetchDashboardData(false)}
-              sx={{ minHeight: 34, whiteSpace: 'nowrap' }}
-            >
-              Retry
-            </Button>
-          </Container>
-        </Alert>
-      )}
-
       <FilterBar
         wardFilter={wardFilter}
         onWardChange={handleWardChange}
@@ -362,6 +306,40 @@ export default function App() {
               </Grid>
             </Grid>
           </Box>
+        ) : fetchError ? (
+          <Card
+            role="alert"
+            sx={{ maxWidth: 560, mx: 'auto', my: 5, p: { xs: 3, sm: 4 }, textAlign: 'center' }}
+          >
+            <Box
+              sx={{
+                width: 48,
+                height: 48,
+                borderRadius: '50%',
+                bgcolor: '#FFE9D5',
+                color: '#C2410C',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                mx: 'auto',
+              }}
+            >
+              <ErrorOutlineRounded sx={{ fontSize: 26 }} aria-hidden="true" />
+            </Box>
+            <Typography variant="h6" sx={{ mt: 2, color: 'text.primary' }}>
+              Unable to load water reports
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+              {fetchError}
+            </Typography>
+            <Button
+              variant="contained"
+              onClick={() => fetchDashboardData(false)}
+              sx={{ mt: 3, minHeight: 44, px: 3 }}
+            >
+              Retry
+            </Button>
+          </Card>
         ) : hasNoDataAtAll ? (
           <Card sx={{ maxWidth: 560, mx: 'auto', my: 5, p: 4, textAlign: 'center' }}>
             <Typography variant="h6" sx={{ color: 'text.primary' }}>
