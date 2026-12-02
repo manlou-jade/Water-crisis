@@ -625,6 +625,78 @@ function downloadCsvTemplate() {
   URL.revokeObjectURL(url);
 }
 
+async function saveReportedIssueRecords(records: Record<string, string | null>[]) {
+  if (records.length === 0) return;
+
+  const { error: upsertError } = await supabase
+    .from('reported_issues')
+    .upsert(records, { onConflict: 'ref_no' });
+
+  if (!upsertError) return;
+
+  const msg = upsertError.message || '';
+  const code = (upsertError as { code?: string }).code || '';
+  const isMissingConstraint =
+    code === '42P10' ||
+    /no unique or exclusion constraint matching the on conflict/i.test(msg);
+
+  if (!isMissingConstraint) {
+    throw new Error(msg || 'Failed to save reported issues.');
+  }
+
+  const refNos = Array.from(
+    new Set(records.map((r) => r.ref_no).filter((v): v is string => Boolean(v)))
+  );
+
+  const existingRefs = new Set<string>();
+  const chunkSize = 100;
+
+  for (let i = 0; i < refNos.length; i += chunkSize) {
+    const chunk = refNos.slice(i, i + chunkSize);
+    const { data, error: lookupError } = await supabase
+      .from('reported_issues')
+      .select('ref_no')
+      .in('ref_no', chunk);
+
+    if (lookupError) {
+      throw new Error(lookupError.message || 'Could not check existing reference numbers.');
+    }
+
+    for (const row of data ?? []) {
+      if (row && typeof row.ref_no === 'string' && row.ref_no) {
+        existingRefs.add(row.ref_no);
+      }
+    }
+  }
+
+  const toUpdate = records.filter((r) => r.ref_no && existingRefs.has(r.ref_no));
+  const toInsert = records.filter((r) => !r.ref_no || !existingRefs.has(r.ref_no));
+
+  for (const record of toUpdate) {
+    const refNo = record.ref_no;
+    if (!refNo) continue;
+    const { error: updateError } = await supabase
+      .from('reported_issues')
+      .update(record)
+      .eq('ref_no', refNo);
+
+    if (updateError) {
+      throw new Error(updateError.message || `Could not update issue ${refNo}.`);
+    }
+  }
+
+  for (let i = 0; i < toInsert.length; i += chunkSize) {
+    const chunk = toInsert.slice(i, i + chunkSize);
+    const { error: insertError } = await supabase
+      .from('reported_issues')
+      .insert(chunk);
+
+    if (insertError) {
+      throw new Error(insertError.message || 'Could not insert new reported issues.');
+    }
+  }
+}
+
 function StatCard({
   title,
   value,
@@ -1026,13 +1098,7 @@ export function ReportedIssuesTab({
             );
           }
 
-          const { error } = await supabase
-            .from('reported_issues')
-            .upsert(records, { onConflict: 'ref_no' });
-
-          if (error) {
-            throw new Error(error.message || 'Upsert into reported_issues failed.');
-          }
+          await saveReportedIssueRecords(records);
 
           const generatedNote =
             generatedRefsCount > 0
@@ -1121,13 +1187,7 @@ export function ReportedIssuesTab({
         record.resolved_at = new Date().toISOString();
       }
 
-      const { error } = await supabase
-        .from('reported_issues')
-        .upsert([record], { onConflict: 'ref_no' });
-
-      if (error) {
-        throw new Error(error.message || 'Could not save query.');
-      }
+      await saveReportedIssueRecords([record]);
 
       setManualFeedback({
         severity: 'success',
