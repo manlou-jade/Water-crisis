@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Papa from 'papaparse';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -15,7 +15,8 @@ import AccountBalanceOutlined from '@mui/icons-material/AccountBalanceOutlined';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import type { DeduplicatedNote, NoteRow, WardFilter } from '../types/water';
+import { sanitizeCsvRows } from '../lib/csvExport';
+import type { NoteRow, WardFilter } from '../types/water';
 import {
   filterOfficialOutageAlerts,
   formatWardLabel,
@@ -33,7 +34,6 @@ interface OfficialOutageAlertsProps {
   isAdmin: boolean;
 }
 
-const ARCHIVE_STORAGE_KEY = 'waterwatch_official_coj_archive_v1';
 const PUBLIC_RETENTION_DAYS = 7;
 const ADMIN_RETENTION_DAYS = 365;
 const PUBLIC_MAX_ITEMS = 10;
@@ -42,48 +42,6 @@ function isWithinDays(isoString: string, days: number, nowMs: number = Date.now(
   const dt = parseIsoTimestamp(isoString);
   if (!dt) return false;
   return dt.getTime() >= nowMs - days * 86400000;
-}
-
-function mergeIntoArchive(incoming: DeduplicatedNote[]): DeduplicatedNote[] {
-  let existing: DeduplicatedNote[] = [];
-  try {
-    const raw = window.localStorage.getItem(ARCHIVE_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        existing = parsed as DeduplicatedNote[];
-      }
-    }
-  } catch {
-    existing = [];
-  }
-
-  const nowMs = Date.now();
-  const byKey = new Map<string, DeduplicatedNote>();
-  for (const item of existing) {
-    if (item && item.key && isWithinDays(item.created, ADMIN_RETENTION_DAYS, nowMs)) {
-      byKey.set(item.key, item);
-    }
-  }
-  for (const item of incoming) {
-    if (item && item.key && isWithinDays(item.created, ADMIN_RETENTION_DAYS, nowMs)) {
-      byKey.set(item.key, item);
-    }
-  }
-
-  const merged = Array.from(byKey.values()).sort((a, b) => {
-    const ta = parseIsoTimestamp(a.created)?.getTime() ?? 0;
-    const tb = parseIsoTimestamp(b.created)?.getTime() ?? 0;
-    return tb - ta;
-  });
-
-  try {
-    window.localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(merged));
-  } catch {
-    // Ignore storage quota errors cleanly
-  }
-
-  return merged;
 }
 
 function getUtilityBadgeStyle(utility: ReturnType<typeof getOutageUtilityType>) {
@@ -107,20 +65,12 @@ export function OfficialOutageAlerts({
 }: OfficialOutageAlertsProps) {
   const [adminScope, setAdminScope] = useState<'archive' | '7d'>('archive');
   const [utilityFilter, setUtilityFilter] = useState<'All' | 'Water' | 'Electricity'>('All');
-  const [archivedOfficialAll, setArchivedOfficialAll] = useState<DeduplicatedNote[]>([]);
 
   // All official CoJ alerts across entire fetched dataset (unfiltered by ward/suburb for archive)
   const fetchedOfficialAll = useMemo(
     () => filterOfficialOutageAlerts(allNotes, 'all', 'all', null),
     [allNotes]
   );
-
-  // Sync fetched official alerts into admin persistent archive in localStorage
-  useEffect(() => {
-    if (fetchedOfficialAll.length === 0) return;
-    const merged = mergeIntoArchive(fetchedOfficialAll);
-    setArchivedOfficialAll(merged);
-  }, [fetchedOfficialAll]);
 
   // Public 7-day official alerts matching current ward/suburb filters
   const publicAlerts7d = useMemo(
@@ -130,9 +80,8 @@ export function OfficialOutageAlerts({
 
   // Admin 1-year archive official alerts matching current ward/suburb filters
   const adminAlertsArchive = useMemo(() => {
-    const base = archivedOfficialAll.length > 0 ? archivedOfficialAll : fetchedOfficialAll;
     const nowMs = Date.now();
-    return base.filter((note) => {
+    return fetchedOfficialAll.filter((note) => {
       if (!isWithinDays(note.created, ADMIN_RETENTION_DAYS, nowMs)) return false;
       if (wardFilter !== 'all') {
         const matchesW = note.wards.some((w) =>
@@ -151,7 +100,7 @@ export function OfficialOutageAlerts({
       }
       return true;
     });
-  }, [archivedOfficialAll, fetchedOfficialAll, wardFilter, suburbFilter]);
+  }, [fetchedOfficialAll, wardFilter, suburbFilter]);
 
   const activeAlerts = isAdmin && adminScope === 'archive' ? adminAlertsArchive : publicAlerts7d;
 
@@ -176,23 +125,24 @@ export function OfficialOutageAlerts({
   const displayedAlerts = isAdmin ? filteredAlerts : filteredAlerts.slice(0, PUBLIC_MAX_ITEMS);
 
   const exportableOfficialNotices = useMemo(() => {
-    const source = archivedOfficialAll.length > 0 ? archivedOfficialAll : fetchedOfficialAll;
     const nowMs = Date.now();
-    return source.filter((note) => isWithinDays(note.created, ADMIN_RETENTION_DAYS, nowMs));
-  }, [archivedOfficialAll, fetchedOfficialAll]);
+    return fetchedOfficialAll.filter((note) => isWithinDays(note.created, ADMIN_RETENTION_DAYS, nowMs));
+  }, [fetchedOfficialAll]);
 
   const handleExportOfficialCsv = () => {
-    const rows = exportableOfficialNotices.map((note) => ({
-      'Date & Time (SAST)': formatJHBDateTime(note.created),
-      'ISO Timestamp': note.created,
-      Suburbs: note.suburbs.join(', '),
-      Wards: note.wards.join(', '),
-      'Utility Type': getOutageUtilityType(note.body),
-      Streets: note.streets.join(' | '),
-      Infrastructure: note.infrastructure.join(' | '),
-      'Official Notice': note.body,
-      'Source Type': note.source_type,
-    }));
+    const rows = sanitizeCsvRows(
+      exportableOfficialNotices.map((note) => ({
+        'Date & Time (SAST)': formatJHBDateTime(note.created),
+        'ISO Timestamp': note.created,
+        Suburbs: note.suburbs.join(', '),
+        Wards: note.wards.join(', '),
+        'Utility Type': getOutageUtilityType(note.body),
+        Streets: note.streets.join(' | '),
+        Infrastructure: note.infrastructure.join(' | '),
+        'Official Notice': note.body,
+        'Source Type': note.source_type,
+      }))
+    );
 
     const csv = Papa.unparse(rows);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

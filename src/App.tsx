@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -18,7 +19,12 @@ import LockOutlined from '@mui/icons-material/LockOutlined';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import WaterDropRounded from '@mui/icons-material/WaterDropRounded';
+import WorkspacesOutlined from '@mui/icons-material/WorkspacesOutlined';
 import { AdminLoginDialog } from './components/AdminLoginDialog';
+import {
+  CommitteeWorkspace,
+  type CommitteeSubTab,
+} from './components/committee/CommitteeWorkspace';
 import { FilterBar } from './components/FilterBar';
 import { FooterGuide } from './components/FooterGuide';
 import { MostAffectedChart } from './components/MostAffectedChart';
@@ -28,8 +34,10 @@ import { SepushPullsTab } from './components/SepushPullsTab';
 import { SummaryCards } from './components/SummaryCards';
 import { TopMentions } from './components/TopMentions';
 import { TrendChart } from './components/TrendChart';
-import { NOTES_CSV_URL, RUNS_CSV_URL } from './config.js';
+import { NOTES_CSV_URL, RUNS_CSV_URL, SUPER_ADMIN_EMAIL } from './config.js';
 import { getSampleCsvStrings } from './data/sampleData';
+import { formatMemberDisplayName } from './lib/committeeUtils';
+import { useMember } from './lib/members';
 import { supabase } from './lib/supabase';
 import type {
   NoteRow,
@@ -67,10 +75,17 @@ export default function App() {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'jw-issues' | 'sepush-pulls'>('overview');
+  const [activeTab, setActiveTab] = useState<
+    'overview' | 'jw-issues' | 'committee' | 'sepush-pulls'
+  >('overview');
+  const [committeeSubTab, setCommitteeSubTab] = useState<CommitteeSubTab>('my-tasks');
   const [issuesRefreshTick, setIssuesRefreshTick] = useState<number>(0);
   const [user, setUser] = useState<User | null>(null);
   const [loginDialogOpen, setLoginDialogOpen] = useState<boolean>(false);
+  const [pendingLoginRedirect, setPendingLoginRedirect] = useState<boolean>(false);
+  const { member, loading: memberLoading, error: memberError, isMember, isAdmin } =
+    useMember(user);
+
   const [wardFilter, setWardFilter] = useState<WardFilter>('all');
   const [suburbFilter, setSuburbFilter] = useState<string>('all');
   const [timeRange, setTimeRange] = useState<TimeRange>('30d');
@@ -139,7 +154,10 @@ export default function App() {
         const nextUser = session?.user ?? null;
         setUser(nextUser);
         if (!nextUser) {
-          setActiveTab((prev) => (prev === 'sepush-pulls' ? 'overview' : prev));
+          setPendingLoginRedirect(false);
+          setActiveTab((prev) =>
+            prev === 'committee' || prev === 'sepush-pulls' ? 'overview' : prev
+          );
         }
       }
     });
@@ -148,6 +166,36 @@ export default function App() {
       listener?.subscription?.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    if (!memberLoading && !isMember) {
+      setActiveTab((prev) =>
+        prev === 'committee' || prev === 'sepush-pulls' ? 'overview' : prev
+      );
+    }
+    if (pendingLoginRedirect && !memberLoading) {
+      if (isMember) {
+        setActiveTab('committee');
+        setCommitteeSubTab('my-tasks');
+      }
+      setPendingLoginRedirect(false);
+    }
+  }, [user, memberLoading, isMember, pendingLoginRedirect]);
+
+  const memberHeaderLabel = useMemo(() => {
+    if (!user) return '';
+    if (member) {
+      if (!member.full_name?.trim() && !member.job_title?.trim()) {
+        const emailLower = (member.email || user.email || '').trim().toLowerCase();
+        if (emailLower === SUPER_ADMIN_EMAIL.trim().toLowerCase()) {
+          return `Admin (${member.email || user.email})`;
+        }
+      }
+      return formatMemberDisplayName(member);
+    }
+    return user.email ?? '';
+  }, [user, member]);
 
   const suburbOptions = useMemo(
     () => getSuburbOptions(notes, runs, wardFilter),
@@ -336,7 +384,7 @@ export default function App() {
                     display: { xs: 'none', md: 'inline' },
                   }}
                 >
-                  {user.email}
+                  {memberHeaderLabel}
                 </Typography>
                 <Button
                   variant="outlined"
@@ -366,9 +414,10 @@ export default function App() {
           <Container maxWidth="lg">
             <Tabs
               value={activeTab}
-              onChange={(_, nextValue: 'overview' | 'jw-issues' | 'sepush-pulls') =>
-                setActiveTab(nextValue)
-              }
+              onChange={(
+                _,
+                nextValue: 'overview' | 'jw-issues' | 'committee' | 'sepush-pulls'
+              ) => setActiveTab(nextValue)}
               aria-label="Dashboard sections"
               variant="scrollable"
               scrollButtons="auto"
@@ -399,7 +448,17 @@ export default function App() {
                 id="tab-jw-issues"
                 aria-controls="panel-jw-issues"
               />
-              {user && (
+              {isMember && (
+                <Tab
+                  icon={<WorkspacesOutlined sx={{ fontSize: 18 }} />}
+                  iconPosition="start"
+                  label="Committee Workspace"
+                  value="committee"
+                  id="tab-committee"
+                  aria-controls="panel-committee"
+                />
+              )}
+              {isMember && (
                 <Tab
                   icon={<CloudSyncOutlined sx={{ fontSize: 18 }} />}
                   iconPosition="start"
@@ -414,9 +473,34 @@ export default function App() {
         </Box>
       </Box>
 
+      {user && !memberLoading && !isMember && (
+        <Box sx={{ bgcolor: '#FFF5CC', borderBottom: '1px solid #F2D379' }}>
+          <Container maxWidth="lg" sx={{ py: 1.25 }}>
+            <Alert
+              severity="warning"
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={() => supabase.auth.signOut()}
+                  sx={{ minHeight: 36, whiteSpace: 'nowrap' }}
+                >
+                  Sign out
+                </Button>
+              }
+              sx={{ py: 0.25 }}
+            >
+              Your login isn&apos;t set up as a committee member yet. Please contact the committee
+              admin.
+              {memberError ? ` (${memberError})` : ''}
+            </Alert>
+          </Container>
+        </Box>
+      )}
+
       {activeTab === 'overview' ? (
         <>
-          {user && (
+          {isMember && (
             <Box
               sx={{
                 bgcolor: '#E6F2FA',
@@ -437,7 +521,7 @@ export default function App() {
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <AdminPanelSettingsOutlined sx={{ color: '#0068A8', fontSize: 20 }} />
                   <Typography variant="body2" sx={{ color: '#004B7A', fontWeight: 600 }}>
-                    Signed in as Admin ({user.email})
+                    Signed in as {memberHeaderLabel}
                   </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
@@ -445,8 +529,20 @@ export default function App() {
                     size="small"
                     variant="contained"
                     color="primary"
-                    onClick={() => setActiveTab('jw-issues')}
+                    onClick={() => {
+                      setActiveTab('committee');
+                      setCommitteeSubTab('my-tasks');
+                    }}
                     sx={{ minHeight: 34 }}
+                  >
+                    Committee Workspace
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="primary"
+                    onClick={() => setActiveTab('jw-issues')}
+                    sx={{ minHeight: 34, bgcolor: '#FFFFFF' }}
                   >
                     CSV Upload &amp; Issue Manager
                   </Button>
@@ -636,7 +732,7 @@ export default function App() {
               onClearSuburb={() => setSuburbFilter('all')}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
-              isAdmin={Boolean(user)}
+              isAdmin={isMember}
             />
           </Box>
         )}
@@ -653,11 +749,30 @@ export default function App() {
         >
           <ReportedIssuesTab
             refreshTrigger={issuesRefreshTick}
-            user={user}
+            member={member}
+            isMember={isMember}
+            isAdmin={isAdmin}
             onOpenAdminLogin={() => setLoginDialogOpen(true)}
           />
         </Container>
-      ) : (
+      ) : activeTab === 'committee' && isMember && member ? (
+        <Container
+          id="panel-committee"
+          role="tabpanel"
+          aria-labelledby="tab-committee"
+          maxWidth="lg"
+          component="main"
+          sx={{ flex: 1, py: { xs: 3, sm: 4 } }}
+        >
+          <CommitteeWorkspace
+            member={member}
+            isAdmin={isAdmin}
+            subTab={committeeSubTab}
+            onSubTabChange={setCommitteeSubTab}
+            refreshTrigger={issuesRefreshTick}
+          />
+        </Container>
+      ) : activeTab === 'sepush-pulls' && isMember ? (
         <Container
           id="panel-sepush-pulls"
           role="tabpanel"
@@ -672,14 +787,14 @@ export default function App() {
             allRuns={runs}
           />
         </Container>
-      )}
+      ) : null}
 
-      <FooterGuide isAdmin={Boolean(user)} />
+      <FooterGuide isAdmin={isMember} />
 
       <AdminLoginDialog
         open={loginDialogOpen}
         onClose={() => setLoginDialogOpen(false)}
-        onSuccess={() => setActiveTab('jw-issues')}
+        onSuccess={() => setPendingLoginRedirect(true)}
       />
     </Box>
   );

@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "0 10 * * *"   # 10:00 UTC = 12:00 midday South African time (SAST), every day
   workflow_dispatch:       # lets you also start it by hand from the Actions tab
+    inputs:
+      force:
+        description: "Collect every suburb again, even ones already collected today (uses credits)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -18,7 +23,7 @@ jobs:
           python-version: "3.12"
       - run: pip install requests
       - name: Collect and build reports
-        run: python collector.py run
+        run: python collector.py run ${{ inputs.force && '--force' || '' }}
         env:
           SEPUSH_TOKEN: ${{ secrets.SEPUSH_TOKEN }}
       - name: Save results to the repository

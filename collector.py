@@ -456,7 +456,25 @@ def store(db, name, a, data, now):
     return new, health
 
 
-def collect(areas, reserve=0, only_names=None):
+SAST = timezone(timedelta(hours=2))  # South African time (no daylight saving)
+
+
+def collected_today(area, now=None):
+    """True if this suburb was already collected successfully on today's South African date."""
+    stamp = area.get("last_collected")
+    if not stamp:
+        return False
+    try:
+        when = datetime.fromisoformat(stamp)
+    except ValueError:
+        return False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    return when.astimezone(SAST).date() == now.astimezone(SAST).date()
+
+
+def collect(areas, reserve=0, only_names=None, force=False):
     db = open_db()
     ready = sorted(
         (
@@ -466,8 +484,17 @@ def collect(areas, reserve=0, only_names=None):
         ),
         key=lambda x: x[1].get("last_collected") or "",  # least recently done first
     )
+    skipped_today = 0
+    if not force:
+        # Don't spend credits re-collecting a suburb that already succeeded today (SAST).
+        before = len(ready)
+        ready = [(n, a) for n, a in ready if not collected_today(a)]
+        skipped_today = before - len(ready)
+        if skipped_today:
+            print(f"Skipping {skipped_today} suburb(s) already collected successfully today.")
     stats = {
         "total_ready": len(ready),
+        "skipped_today": skipped_today,
         "attempted": 0,
         "succeeded": 0,
         "new_notes": 0,
@@ -659,6 +686,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("command", choices=["resolve", "collect", "report", "run"])
     p.add_argument("--reserve", type=int, default=0, help="credits to leave unused")
+    p.add_argument("--force", action="store_true",
+                   help="collect every suburb even if it was already collected today")
     args = p.parse_args()
 
     areas = load_areas()
@@ -673,14 +702,14 @@ def main():
 
     if args.command == "collect":
         print("Collecting water reports...")
-        collect_stats = collect(areas, args.reserve)
+        collect_stats = collect(areas, args.reserve, force=args.force)
     elif args.command == "resolve":
         print("Resolving area IDs...")
         resolve_stats = resolve(areas, args.reserve)
     elif args.command == "run":
         # Collect already-resolved suburbs first so resolve() never starves known suburbs.
         print("Collecting water reports...")
-        collect_stats = collect(areas, args.reserve)
+        collect_stats = collect(areas, args.reserve, force=args.force)
         if collect_stats["error_kind"] not in ("missing_token", "unauthorized", "out_of_credits") and not collect_stats["stopped_low_credits"]:
             before_ids = {n for n, a in areas.items() if a.get("area_id")}
             print("Resolving any remaining area IDs...")
@@ -710,6 +739,21 @@ def main():
             if (resolve_stats or {}).get("credits_remaining") is not None
             else (collect_stats or {}).get("credits_remaining")
         )
+
+        nothing_to_do = (
+            args.command in ("run", "collect")
+            and collect_stats["attempted"] == 0
+            and collect_stats["skipped_today"] > 0
+            and (resolve_stats is None or resolve_stats["attempted"] == 0)
+            and not err_kind
+        )
+        if nothing_to_do:
+            print(
+                f"All {collect_stats['skipped_today']} suburbs were already collected today; "
+                "no credits used and nothing recorded. Use --force to collect again."
+            )
+            report()
+            return
 
         if args.command == "resolve":
             attempted = resolve_stats["attempted"]
@@ -754,6 +798,15 @@ def main():
                 details = f"Checked {attempted} unresolved suburb(s); resolved {succeeded}."
             else:
                 details = f"Collected {succeeded}/{collect_stats['total_ready']} suburbs, {new_notes} new notes."
+                if collect_stats.get("skipped_today"):
+                    if collect_stats["total_ready"] == 0:
+                        used = (resolve_stats or {}).get("attempted", 0)
+                        details = (
+                            f"All {collect_stats['skipped_today']} suburbs were already collected today; "
+                            f"checked {used} unresolved suburb(s) instead."
+                        )
+                    else:
+                        details += f" ({collect_stats['skipped_today']} already collected today, skipped.)"
 
         record_pull(db, pulled_at, args.command, status, attempted, succeeded, new_notes, credits_rem, details)
         print(f"Pull recorded: {status} — {details}")

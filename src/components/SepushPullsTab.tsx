@@ -24,57 +24,17 @@ import KeyRounded from '@mui/icons-material/KeyRounded';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { PULLS_CSV_URL, RUNS_CSV_URL } from '../config.js';
+import { sanitizeCsvRows } from '../lib/csvExport';
 import type { NoteRow, RunRow } from '../types/water';
 import { formatJHBDateTime, parseIsoTimestamp } from '../utils/time';
 
 const ADMIN_RETENTION_DAYS = 365;
-const ALL_NOTES_ARCHIVE_KEY = 'waterwatch_all_sepush_notes_1yr_v1';
 
 function isWithinDays(isoString: string | null | undefined, days: number, nowMs: number): boolean {
   if (!isoString) return false;
   const dt = parseIsoTimestamp(isoString);
   if (!dt) return false;
   return dt.getTime() >= nowMs - days * 86400000;
-}
-
-function mergeAllNotesArchive(incoming: NoteRow[]): NoteRow[] {
-  let existing: NoteRow[] = [];
-  try {
-    const raw = window.localStorage.getItem(ALL_NOTES_ARCHIVE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) existing = parsed as NoteRow[];
-    }
-  } catch {
-    existing = [];
-  }
-
-  const nowMs = Date.now();
-  const byKey = new Map<string, NoteRow>();
-  for (const n of existing) {
-    if (n && isWithinDays(n.created, ADMIN_RETENTION_DAYS, nowMs)) {
-      byKey.set(`${n.suburb}|${n.created}|${n.body}`, n);
-    }
-  }
-  for (const n of incoming) {
-    if (n && isWithinDays(n.created, ADMIN_RETENTION_DAYS, nowMs)) {
-      byKey.set(`${n.suburb}|${n.created}|${n.body}`, n);
-    }
-  }
-
-  const merged = Array.from(byKey.values()).sort((a, b) => {
-    const ta = parseIsoTimestamp(a.created)?.getTime() ?? 0;
-    const tb = parseIsoTimestamp(b.created)?.getTime() ?? 0;
-    return tb - ta;
-  });
-
-  try {
-    window.localStorage.setItem(ALL_NOTES_ARCHIVE_KEY, JSON.stringify(merged));
-  } catch {
-    // Ignore storage quota errors
-  }
-
-  return merged;
 }
 
 export interface SepushPullRow {
@@ -328,18 +288,17 @@ export function SepushPullsTab({
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [derivedNotice, setDerivedNotice] = useState<boolean>(false);
   const [statusFilter, setStatusFilter] = useState<string>('All');
-  const [archivedNotes1Yr, setArchivedNotes1Yr] = useState<NoteRow[]>([]);
-
-  useEffect(() => {
-    const merged = mergeAllNotesArchive(allNotes);
-    setArchivedNotes1Yr(merged);
-  }, [allNotes]);
 
   const exportableNotes1Yr = useMemo(() => {
     const nowMs = Date.now();
-    const source = archivedNotes1Yr.length > 0 ? archivedNotes1Yr : allNotes;
-    return source.filter((n) => isWithinDays(n.created, ADMIN_RETENTION_DAYS, nowMs));
-  }, [archivedNotes1Yr, allNotes]);
+    return allNotes
+      .filter((n) => isWithinDays(n.created, ADMIN_RETENTION_DAYS, nowMs))
+      .sort((a, b) => {
+        const ta = parseIsoTimestamp(a.created)?.getTime() ?? 0;
+        const tb = parseIsoTimestamp(b.created)?.getTime() ?? 0;
+        return tb - ta;
+      });
+  }, [allNotes]);
 
   const exportableRuns1Yr = useMemo(() => {
     const nowMs = Date.now();
@@ -447,7 +406,7 @@ export function SepushPullsTab({
   }, [rows, statusFilter]);
 
   const downloadCsv = (filename: string, dataRows: Array<Record<string, unknown>>) => {
-    const csv = Papa.unparse(dataRows);
+    const csv = Papa.unparse(sanitizeCsvRows(dataRows));
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

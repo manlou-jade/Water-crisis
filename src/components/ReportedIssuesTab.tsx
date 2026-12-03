@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { User } from '@supabase/supabase-js';
 import Papa from 'papaparse';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
 import FormControl from '@mui/material/FormControl';
 import Grid from '@mui/material/Grid';
 import IconButton from '@mui/material/IconButton';
@@ -33,35 +33,24 @@ import CloseRounded from '@mui/icons-material/CloseRounded';
 import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
+import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import HourglassEmptyRounded from '@mui/icons-material/HourglassEmptyRounded';
 import LockOutlined from '@mui/icons-material/LockOutlined';
-import PersonAddOutlined from '@mui/icons-material/PersonAddOutlined';
 import PrivacyTipOutlined from '@mui/icons-material/PrivacyTipOutlined';
 import SaveRounded from '@mui/icons-material/SaveRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import { SUPER_ADMIN_EMAIL } from '../config.js';
-import { createEphemeralSupabaseClient, supabase } from '../lib/supabase';
-import { getJHBDateParts, JHB_TIMEZONE } from '../utils/time';
+import { formatMemberDisplayName } from '../lib/committeeUtils';
+import { exportCsvWithLog } from '../lib/csvExport';
+import { supabase } from '../lib/supabase';
+import type {
+  CommitteeMember,
+  IssueEscalation,
+  ReportedIssueRow,
+} from '../types/committee';
+import { formatJHBDateTime, getJHBDateParts, JHB_TIMEZONE } from '../utils/time';
+import { IssueEscalationDialog } from './IssueEscalationDialog';
 
-export interface ReportedIssueRow {
-  id?: string | number;
-  report_date: string | null;
-  report_time: string | null;
-  resident_initials?: string | null;
-  full_name?: string | null;
-  address: string | null;
-  masked_contact?: string | null;
-  contact_no?: string | null;
-  ref_no: string | null;
-  masked_meter?: string | null;
-  meter_no?: string | null;
-  category: string | null;
-  details: string | null;
-  status: string | null;
-  site_visit_datetime: string | null;
-  resolved_at: string | null;
-  committee_notes: string | null;
-}
+export type { ReportedIssueRow };
 
 interface RowDraft {
   category: string;
@@ -823,19 +812,24 @@ function PillBadge({ label, palette }: { label: string; palette: BadgePalette })
 
 export function ReportedIssuesTab({
   refreshTrigger = 0,
-  user = null,
+  member = null,
+  isMember = false,
+  isAdmin = false,
   onOpenAdminLogin,
+  onDataChanged,
 }: {
   refreshTrigger?: number;
-  user?: User | null;
+  member?: CommitteeMember | null;
+  isMember?: boolean;
+  isAdmin?: boolean;
   onOpenAdminLogin?: () => void;
+  onDataChanged?: () => void;
 }) {
-  const isAdmin = Boolean(user);
-  const isSuperAdmin =
-    isAdmin &&
-    (user?.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL.trim().toLowerCase();
+  const canAccessCommittee = Boolean(isMember);
 
   const [rows, setRows] = useState<ReportedIssueRow[]>([]);
+  const [members, setMembers] = useState<CommitteeMember[]>([]);
+  const [escalations, setEscalations] = useState<IssueEscalation[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
@@ -847,9 +841,13 @@ export function ReportedIssuesTab({
 
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [savingRowKey, setSavingRowKey] = useState<string | null>(null);
+  const [savingOwnerKey, setSavingOwnerKey] = useState<string | null>(null);
   const [rowFeedback, setRowFeedback] = useState<
     Record<string, { severity: 'success' | 'error'; text: string }>
   >({});
+
+  const [activeEscalationIssue, setActiveEscalationIssue] = useState<ReportedIssueRow | null>(null);
+  const [exportLogWarning, setExportLogWarning] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -879,30 +877,47 @@ export function ReportedIssuesTab({
     text: string;
   } | null>(null);
 
-  const [newAdminEmail, setNewAdminEmail] = useState('');
-  const [newAdminPassword, setNewAdminPassword] = useState('');
-  const [creatingAdmin, setCreatingAdmin] = useState(false);
-  const [adminCreateFeedback, setAdminCreateFeedback] = useState<{
-    severity: 'success' | 'error';
-    text: string;
-  } | null>(null);
-
   const fetchIssues = useCallback(async () => {
     setLoading(true);
     setFetchError(null);
     try {
-      const source = isAdmin ? 'reported_issues' : 'public_reported_issues';
-      const { data, error } = await supabase
+      const source = canAccessCommittee ? 'reported_issues' : 'public_reported_issues';
+      const issuesPromise = supabase
         .from(source)
         .select('*')
         .order('report_date', { ascending: false });
 
-      if (error) {
-        throw new Error(error.message || 'Could not load reported issues.');
+      if (canAccessCommittee) {
+        const [issuesRes, membersRes, escalationsRes] = await Promise.all([
+          issuesPromise,
+          supabase.from('members').select('*').order('full_name', { ascending: true }),
+          supabase
+            .from('issue_escalations')
+            .select('*')
+            .order('escalated_at', { ascending: false }),
+        ]);
+
+        if (issuesRes.error) {
+          throw new Error(issuesRes.error.message || 'Could not load reported issues.');
+        }
+
+        const rawList = Array.isArray(issuesRes.data)
+          ? (issuesRes.data as unknown as ReportedIssueRow[])
+          : [];
+        setRows(rawList);
+        setMembers((membersRes.data as CommitteeMember[] | null) ?? []);
+        setEscalations((escalationsRes.data as IssueEscalation[] | null) ?? []);
+      } else {
+        const { data, error } = await issuesPromise;
+        if (error) {
+          throw new Error(error.message || 'Could not load reported issues.');
+        }
+        const rawList = Array.isArray(data) ? (data as unknown as ReportedIssueRow[]) : [];
+        setRows(rawList.map(sanitizePublicRow));
+        setMembers([]);
+        setEscalations([]);
       }
 
-      const rawList = Array.isArray(data) ? (data as unknown as ReportedIssueRow[]) : [];
-      setRows(isAdmin ? rawList : rawList.map(sanitizePublicRow));
       setDrafts({});
       setRowFeedback({});
     } catch (err) {
@@ -912,11 +927,39 @@ export function ReportedIssuesTab({
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [canAccessCommittee]);
 
   useEffect(() => {
     fetchIssues();
   }, [fetchIssues, refreshTrigger]);
+
+  const activeMembers = useMemo(() => members.filter((m) => m.active), [members]);
+
+  const membersById = useMemo(() => {
+    const map = new Map<string, CommitteeMember>();
+    for (const m of members) map.set(m.user_id, m);
+    return map;
+  }, [members]);
+
+  const escalationsByIssue = useMemo(() => {
+    const map = new Map<string, IssueEscalation[]>();
+    for (const esc of escalations) {
+      const list = map.get(esc.issue_id) ?? [];
+      list.push(esc);
+      map.set(esc.issue_id, list);
+    }
+    return map;
+  }, [escalations]);
+
+  const issuesById = useMemo(() => {
+    const map = new Map<string, ReportedIssueRow>();
+    for (const r of rows) {
+      if (r.id !== undefined && r.id !== null) {
+        map.set(String(r.id), r);
+      }
+    }
+    return map;
+  }, [rows]);
 
   const handleDraftChange = (
     rowKey: string,
@@ -1014,6 +1057,7 @@ export function ReportedIssuesTab({
         ...prev,
         [rowKey]: { severity: 'success', text: 'Saved' },
       }));
+      onDataChanged?.();
     } catch (err) {
       setRowFeedback((prev) => ({
         ...prev,
@@ -1024,6 +1068,55 @@ export function ReportedIssuesTab({
       }));
     } finally {
       setSavingRowKey(null);
+    }
+  };
+
+  const handleOwnerChange = async (
+    row: ReportedIssueRow,
+    rowKey: string,
+    nextOwnerId: string
+  ) => {
+    setSavingOwnerKey(rowKey);
+    setRowFeedback((prev) => {
+      const copy = { ...prev };
+      delete copy[rowKey];
+      return copy;
+    });
+
+    try {
+      const assignedTo = nextOwnerId || null;
+      const query = supabase.from('reported_issues').update({ assigned_to: assignedTo });
+      const { data, error } =
+        row.id !== undefined && row.id !== null
+          ? await query.eq('id', row.id).select().single()
+          : await query.eq('ref_no', row.ref_no).select().single();
+
+      if (error) {
+        throw new Error(error.message || 'Could not update owner.');
+      }
+
+      setRows((prev) =>
+        prev.map((item, idx) =>
+          getRowKey(item, idx) === rowKey
+            ? ((data as ReportedIssueRow) ?? { ...item, assigned_to: assignedTo })
+            : item
+        )
+      );
+      setRowFeedback((prev) => ({
+        ...prev,
+        [rowKey]: { severity: 'success', text: 'Owner updated' },
+      }));
+      onDataChanged?.();
+    } catch (err) {
+      setRowFeedback((prev) => ({
+        ...prev,
+        [rowKey]: {
+          severity: 'error',
+          text: err instanceof Error ? err.message : 'Owner update failed',
+        },
+      }));
+    } finally {
+      setSavingOwnerKey(null);
     }
   };
 
@@ -1131,6 +1224,7 @@ export function ReportedIssuesTab({
             text: `Uploaded ${records.length} quer${records.length === 1 ? 'y' : 'ies'} from ${file.name}${generatedNote}.`,
           });
           await fetchIssues();
+          onDataChanged?.();
         } catch (err) {
           setCsvFeedback({
             severity: 'error',
@@ -1230,6 +1324,7 @@ export function ReportedIssuesTab({
         committee_notes: '',
       });
       await fetchIssues();
+      onDataChanged?.();
     } catch (err) {
       setManualFeedback({
         severity: 'error',
@@ -1238,89 +1333,6 @@ export function ReportedIssuesTab({
     } finally {
       setSavingManual(false);
     }
-  };
-
-  const handleCreateAdminUser = async (e: FormEvent) => {
-    e.preventDefault();
-    setAdminCreateFeedback(null);
-    setCreatingAdmin(true);
-
-    try {
-      const tempClient = createEphemeralSupabaseClient();
-      const targetEmail = newAdminEmail.trim();
-      const { data, error } = await tempClient.auth.signUp({
-        email: targetEmail,
-        password: newAdminPassword,
-        options: {
-          emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
-        },
-      });
-
-      if (error) {
-        throw new Error(error.message || 'Unable to create admin user.');
-      }
-
-      const createdEmail = data?.user?.email ?? targetEmail;
-      setAdminCreateFeedback({
-        severity: 'success',
-        text: `Admin account created for ${createdEmail}.`,
-      });
-      setNewAdminEmail('');
-      setNewAdminPassword('');
-    } catch (err) {
-      setAdminCreateFeedback({
-        severity: 'error',
-        text: err instanceof Error ? err.message : 'Unable to create admin user.',
-      });
-    } finally {
-      setCreatingAdmin(false);
-    }
-  };
-
-  const exportableIssues1Yr = useMemo(() => {
-    const cutoffMs = Date.now() - 365 * 86400000;
-    return rows.filter((r) => {
-      const dt = parseReportTimestamp(r.report_date, r.report_time);
-      return dt ? dt.getTime() >= cutoffMs : true;
-    });
-  }, [rows]);
-
-  const handleExportIssues1YrCsv = () => {
-    const now = new Date();
-    const exportRows = exportableIssues1Yr.map((r) => {
-      const status = normalizeStatusValue(r.status);
-      const tracking = getDaysTrackingInfo(r, status, now);
-      return {
-        Date: r.report_date ?? '',
-        Time: r.report_time ?? '',
-        Name: r.full_name ?? '',
-        Initials: deriveInitials(r.resident_initials, r.full_name) ?? '',
-        Address: r.address ?? '',
-        'Contact no.': r.contact_no ?? '',
-        'Ref no.': r.ref_no ?? '',
-        'Meter no.': r.meter_no ?? '',
-        Category: normalizeCategoryValue(r.category, r.details ?? ''),
-        'Details of issue': r.details ?? '',
-        Status: status,
-        'Site Visit Date/Time': r.site_visit_datetime
-          ? formatDateTimeDisplay(r.site_visit_datetime)
-          : '',
-        'Resolved Date/Time': r.resolved_at ? formatDateTimeDisplay(r.resolved_at) : '',
-        'Days Tracking': tracking.primaryText,
-        Notes: r.committee_notes ?? '',
-      };
-    });
-
-    const csv = Papa.unparse(exportRows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', 'jw_cp_reported_issues_1yr.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
   const summary = useMemo(() => {
@@ -1364,6 +1376,7 @@ export function ReportedIssuesTab({
         }
       }
       if (q) {
+        const owner = row.assigned_to ? membersById.get(row.assigned_to) : undefined;
         const publicFields = [
           row.report_date,
           row.report_time,
@@ -1374,7 +1387,7 @@ export function ReportedIssuesTab({
           row.details,
           row.status,
         ];
-        const adminOnlyFields = isAdmin
+        const adminOnlyFields = canAccessCommittee
           ? [
               row.full_name,
               row.masked_contact,
@@ -1382,6 +1395,7 @@ export function ReportedIssuesTab({
               row.masked_meter,
               row.meter_no,
               row.committee_notes,
+              owner ? formatMemberDisplayName(owner) : '',
             ]
           : [];
         const haystack = [...publicFields, ...adminOnlyFields]
@@ -1392,7 +1406,93 @@ export function ReportedIssuesTab({
       }
       return true;
     });
-  }, [rows, categoryFilter, statusFilter, searchQuery, isAdmin]);
+  }, [rows, categoryFilter, statusFilter, searchQuery, canAccessCommittee, membersById]);
+
+  const handleExportIssuesCsv = async (scope: 'filtered' | 'all') => {
+    setExportLogWarning(null);
+    const sourceRows = scope === 'filtered' ? filteredRows : rows;
+    const nowRef = new Date();
+
+    const exportRows = sourceRows.map((r) => {
+      const status = normalizeStatusValue(r.status);
+      const tracking = getDaysTrackingInfo(r, status, nowRef);
+      const owner = r.assigned_to ? membersById.get(r.assigned_to) : undefined;
+      const escList = r.id ? escalationsByIssue.get(String(r.id)) ?? [] : [];
+      const latestEsc = escList[0];
+
+      return {
+        Date: r.report_date ?? '',
+        Time: r.report_time ?? '',
+        Name: r.full_name ?? '',
+        Initials: deriveInitials(r.resident_initials, r.full_name) ?? '',
+        Address: r.address ?? '',
+        'Contact no.': r.contact_no ?? '',
+        'Ref no.': r.ref_no ?? '',
+        'Meter no.': r.meter_no ?? '',
+        Category: normalizeCategoryValue(r.category, r.details ?? ''),
+        'Details of issue': r.details ?? '',
+        Status: status,
+        Owner: owner ? formatMemberDisplayName(owner) : 'Unassigned',
+        Escalations: escList.length,
+        'Last Escalation': latestEsc ? formatJHBDateTime(latestEsc.escalated_at) : '',
+        'Site Visit Date/Time': r.site_visit_datetime
+          ? formatDateTimeDisplay(r.site_visit_datetime)
+          : '',
+        'Resolved Date/Time': r.resolved_at ? formatDateTimeDisplay(r.resolved_at) : '',
+        'Days Tracking': tracking.primaryText,
+        Notes: r.committee_notes ?? '',
+      };
+    });
+
+    const { logWarning } = await exportCsvWithLog({
+      exportType: scope === 'filtered' ? 'reported_issues_filtered' : 'reported_issues_all',
+      filenamePrefix: 'water_watch_issues',
+      rows: exportRows,
+      filters:
+        scope === 'filtered'
+          ? {
+              category: categoryFilter,
+              status: statusFilter,
+              search: searchQuery.trim() || null,
+            }
+          : { scope: 'all' },
+    });
+
+    if (logWarning) {
+      setExportLogWarning(logWarning);
+    }
+  };
+
+  const handleExportEscalationsCsv = async () => {
+    setExportLogWarning(null);
+    const exportRows = escalations.map((esc) => {
+      const issue = issuesById.get(esc.issue_id);
+      return {
+        'Escalated At (SAST)': formatJHBDateTime(esc.escalated_at),
+        'Issue Ref No.': issue?.ref_no ?? '',
+        'Issue Address': issue?.address ?? '',
+        Channel: esc.channel,
+        'Escalated To': esc.escalated_to ?? '',
+        'Contact Person': esc.contact_person ?? '',
+        Summary: esc.summary,
+        Outcome: esc.outcome ?? '',
+        'New Reference No.': esc.new_reference_no ?? '',
+        'Next Follow-up On': esc.next_follow_up_on ?? '',
+        'Logged By': esc.created_by_name ?? '',
+      };
+    });
+
+    const { logWarning } = await exportCsvWithLog({
+      exportType: 'issue_escalations',
+      filenamePrefix: 'water_watch_escalations',
+      rows: exportRows,
+      filters: { total_escalations: escalations.length },
+    });
+
+    if (logWarning) {
+      setExportLogWarning(logWarning);
+    }
+  };
 
   const hasActiveFilters =
     categoryFilter !== 'All' || statusFilter !== 'All' || searchQuery.trim() !== '';
@@ -1401,7 +1501,7 @@ export function ReportedIssuesTab({
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      {!isAdmin && (
+      {!canAccessCommittee && (
         <Card
           sx={{
             bgcolor: '#F0F7FC',
@@ -1448,10 +1548,10 @@ export function ReportedIssuesTab({
         </Card>
       )}
 
-      {isAdmin && (
+      {canAccessCommittee && (
         <Box
           component="section"
-          aria-label="Admin management panel"
+          aria-label="Committee issue management panel"
           sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}
         >
           <Card>
@@ -1459,52 +1559,101 @@ export function ReportedIssuesTab({
               sx={{
                 px: { xs: 2.25, sm: 3 },
                 pt: 2,
-                pb: 1.25,
+                pb: 1.5,
                 display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 1.5,
+                flexDirection: 'column',
+                gap: 1.25,
                 borderBottom: '1px solid rgba(145, 158, 171, 0.16)',
               }}
             >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <AdminPanelSettingsOutlined
-                  sx={{ color: 'primary.main', fontSize: 22 }}
-                  aria-hidden="true"
-                />
-                <Box>
-                  <Typography variant="h6" sx={{ color: 'text.primary', lineHeight: 1.2 }}>
-                    Admin Query Upload &amp; Manual Entry
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                    Manual Joburg Water &amp; City Power queries (no SePush pulls) · Signed in as{' '}
-                    {user?.email}
-                  </Typography>
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1.5,
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <AdminPanelSettingsOutlined
+                    sx={{ color: 'primary.main', fontSize: 22 }}
+                    aria-hidden="true"
+                  />
+                  <Box>
+                    <Typography variant="h6" sx={{ color: 'text.primary', lineHeight: 1.2 }}>
+                      Committee Query Upload, Entry &amp; Exports
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                      Manual Joburg Water &amp; City Power queries (no SePush pulls) · Signed in as{' '}
+                      {member ? formatMemberDisplayName(member) : 'Committee Member'}
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<DownloadRounded />}
+                    onClick={downloadCsvTemplate}
+                    sx={{ whiteSpace: 'nowrap', minHeight: 38 }}
+                  >
+                    Download CSV Template
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<DownloadRounded />}
+                    onClick={() => handleExportIssuesCsv('filtered')}
+                    disabled={filteredRows.length === 0}
+                    sx={{ whiteSpace: 'nowrap', minHeight: 38 }}
+                  >
+                    Export CSV: Current view ({filteredRows.length})
+                  </Button>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    startIcon={<DownloadRounded />}
+                    onClick={() => handleExportIssuesCsv('all')}
+                    disabled={rows.length === 0}
+                    sx={{ whiteSpace: 'nowrap', minHeight: 38 }}
+                  >
+                    Export CSV: All issues ({rows.length})
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<HistoryOutlined />}
+                    onClick={handleExportEscalationsCsv}
+                    disabled={escalations.length === 0}
+                    sx={{ whiteSpace: 'nowrap', minHeight: 38 }}
+                  >
+                    Export escalation history (CSV) ({escalations.length})
+                  </Button>
                 </Box>
               </Box>
 
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<DownloadRounded />}
-                  onClick={downloadCsvTemplate}
-                  sx={{ whiteSpace: 'nowrap' }}
-                >
-                  Download CSV Template
-                </Button>
-                <Button
-                  variant="contained"
-                  size="small"
-                  startIcon={<DownloadRounded />}
-                  onClick={handleExportIssues1YrCsv}
-                  disabled={exportableIssues1Yr.length === 0}
-                  sx={{ whiteSpace: 'nowrap' }}
-                >
-                  Export 1-Year CSV ({exportableIssues1Yr.length})
-                </Button>
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 0.75,
+                  px: 1.5,
+                  py: 0.75,
+                  borderRadius: 1.5,
+                  bgcolor: '#F9FAFB',
+                  border: '1px solid rgba(145, 158, 171, 0.2)',
+                }}
+              >
+                <PrivacyTipOutlined sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                  Contains residents&apos; personal information. Share only with committee members
+                  who need it.
+                </Typography>
               </Box>
+
+              {exportLogWarning && <Alert severity="warning">{exportLogWarning}</Alert>}
             </Box>
 
             <Box sx={{ borderBottom: '1px solid rgba(145, 158, 171, 0.14)', px: { xs: 1, sm: 2 } }}>
@@ -1813,73 +1962,6 @@ export function ReportedIssuesTab({
               )}
             </CardContent>
           </Card>
-
-          {isSuperAdmin && (
-            <Card>
-              <CardContent sx={{ p: { xs: 2.25, sm: 3 } }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                  <PersonAddOutlined
-                    sx={{ color: 'primary.main', fontSize: 22 }}
-                    aria-hidden="true"
-                  />
-                  <Typography variant="h6" sx={{ color: 'text.primary' }}>
-                    Create Admin User
-                  </Typography>
-                </Box>
-                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
-                  Super admin control ({SUPER_ADMIN_EMAIL}) for provisioning new committee admin
-                  accounts.
-                </Typography>
-
-                <Box
-                  component="form"
-                  onSubmit={handleCreateAdminUser}
-                  sx={{
-                    display: 'flex',
-                    flexDirection: { xs: 'column', sm: 'row' },
-                    alignItems: { xs: 'stretch', sm: 'flex-start' },
-                    gap: 1.5,
-                  }}
-                >
-                  <TextField
-                    label="New admin email"
-                    type="email"
-                    size="small"
-                    value={newAdminEmail}
-                    onChange={(e) => setNewAdminEmail(e.target.value)}
-                    required
-                    disabled={creatingAdmin}
-                    sx={{ flex: 1 }}
-                  />
-                  <TextField
-                    label="Temporary password"
-                    type="password"
-                    size="small"
-                    value={newAdminPassword}
-                    onChange={(e) => setNewAdminPassword(e.target.value)}
-                    required
-                    slotProps={{ htmlInput: { minLength: 6 } }}
-                    disabled={creatingAdmin}
-                    sx={{ flex: 1 }}
-                  />
-                  <Button
-                    type="submit"
-                    variant="contained"
-                    disabled={creatingAdmin}
-                    sx={{ minHeight: 40, px: 2.5, whiteSpace: 'nowrap' }}
-                  >
-                    {creatingAdmin ? 'Creating...' : 'Create Admin User'}
-                  </Button>
-                </Box>
-
-                {adminCreateFeedback && (
-                  <Alert severity={adminCreateFeedback.severity} sx={{ mt: 2 }}>
-                    {adminCreateFeedback.text}
-                  </Alert>
-                )}
-              </CardContent>
-            </Card>
-          )}
         </Box>
       )}
 
@@ -2046,8 +2128,8 @@ export function ReportedIssuesTab({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
-                  isAdmin
-                    ? 'Search address, name, ref no., details...'
+                  canAccessCommittee
+                    ? 'Search address, name, ref no., owner, details...'
                     : 'Search address, ref no., initials, issue details...'
                 }
                 sx={{ width: { xs: '100%', lg: 320 } }}
@@ -2093,8 +2175,8 @@ export function ReportedIssuesTab({
           >
             <Box>
               <Typography id="jw-issues-table-heading" variant="h6" sx={{ color: 'text.primary' }}>
-                {isAdmin
-                  ? 'JW & City Power: Reported Issues (Admin View)'
+                {canAccessCommittee
+                  ? 'JW & City Power: Reported Issues (Committee View)'
                   : 'JW & City Power: Reported Issues'}
               </Typography>
               <Typography
@@ -2149,23 +2231,23 @@ export function ReportedIssuesTab({
               <Table
                 size="small"
                 aria-label="Reported issues table"
-                sx={{ minWidth: isAdmin ? 1520 : 1020 }}
+                sx={{ minWidth: canAccessCommittee ? 1760 : 1020 }}
               >
                 <TableHead>
                   <TableRow sx={{ bgcolor: '#F4F6F8' }}>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Date</TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Time</TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      {isAdmin ? 'Name' : 'Initials'}
+                      {canAccessCommittee ? 'Name' : 'Initials'}
                     </TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Address</TableCell>
-                    {isAdmin && (
+                    {canAccessCommittee && (
                       <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
                         Contact No.
                       </TableCell>
                     )}
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Ref No.</TableCell>
-                    {isAdmin && (
+                    {canAccessCommittee && (
                       <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
                         Meter No.
                       </TableCell>
@@ -2173,20 +2255,24 @@ export function ReportedIssuesTab({
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Category</TableCell>
                     <TableCell sx={{ fontWeight: 700, minWidth: 240 }}>Details of Issue</TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Status</TableCell>
-                    {isAdmin && (
-                      <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                        Site Visit Date/Time
-                      </TableCell>
-                    )}
-                    {isAdmin && (
-                      <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                        Resolved Date/Time
-                      </TableCell>
+                    {canAccessCommittee && (
+                      <>
+                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Owner</TableCell>
+                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          Escalations
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          Site Visit Date/Time
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          Resolved Date/Time
+                        </TableCell>
+                      </>
                     )}
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
                       Days Open
                     </TableCell>
-                    {isAdmin && (
+                    {canAccessCommittee && (
                       <>
                         <TableCell sx={{ fontWeight: 700, minWidth: 210 }}>
                           Committee Notes
@@ -2202,7 +2288,18 @@ export function ReportedIssuesTab({
                     const draft = drafts[rowKey];
                     const hasChanges = Boolean(draft);
                     const isSaving = savingRowKey === rowKey;
+                    const isSavingOwner = savingOwnerKey === rowKey;
                     const feedback = rowFeedback[rowKey];
+
+                    const issueEscalations = row.id
+                      ? escalationsByIssue.get(String(row.id)) ?? []
+                      : [];
+                    const currentOwnerId = row.assigned_to ?? '';
+                    const inactiveAssignedMember =
+                      currentOwnerId &&
+                      !activeMembers.some((m) => m.user_id === currentOwnerId)
+                        ? membersById.get(currentOwnerId)
+                        : undefined;
 
                     const currentCategory = draft
                       ? draft.category
@@ -2256,7 +2353,7 @@ export function ReportedIssuesTab({
                         </TableCell>
 
                         <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
-                          {isAdmin
+                          {canAccessCommittee
                             ? row.full_name ||
                               deriveInitials(row.resident_initials, row.full_name) ||
                               '—'
@@ -2265,7 +2362,7 @@ export function ReportedIssuesTab({
 
                         <TableCell sx={{ minWidth: 170 }}>{row.address || '—'}</TableCell>
 
-                        {isAdmin && (
+                        {canAccessCommittee && (
                           <TableCell
                             sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
                           >
@@ -2283,7 +2380,7 @@ export function ReportedIssuesTab({
                           {row.ref_no || '—'}
                         </TableCell>
 
-                        {isAdmin && (
+                        {canAccessCommittee && (
                           <TableCell
                             sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
                           >
@@ -2292,7 +2389,7 @@ export function ReportedIssuesTab({
                         )}
 
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                          {isAdmin ? (
+                          {canAccessCommittee ? (
                             <Select
                               size="small"
                               value={currentCategory}
@@ -2323,7 +2420,7 @@ export function ReportedIssuesTab({
                         </TableCell>
 
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                          {isAdmin ? (
+                          {canAccessCommittee ? (
                             <Select
                               size="small"
                               value={currentStatus}
@@ -2365,57 +2462,108 @@ export function ReportedIssuesTab({
                           )}
                         </TableCell>
 
-                        {isAdmin && (
-                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                            <TextField
-                              type="datetime-local"
-                              size="small"
-                              disabled={isSaving}
-                              value={
-                                draft
-                                  ? draft.site_visit_datetime
-                                  : toDatetimeLocalJHB(row.site_visit_datetime)
-                              }
-                              onChange={(e) =>
-                                handleDraftChange(
-                                  rowKey,
-                                  row,
-                                  'site_visit_datetime',
-                                  e.target.value
-                                )
-                              }
-                              slotProps={{
-                                htmlInput: {
-                                  'aria-label': `Site visit datetime for ${row.ref_no || rowKey}`,
-                                },
-                              }}
-                              sx={{ minWidth: 195, bgcolor: '#FFFFFF' }}
-                            />
-                          </TableCell>
-                        )}
+                        {canAccessCommittee && (
+                          <>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              <Select
+                                size="small"
+                                displayEmpty
+                                value={currentOwnerId}
+                                disabled={isSavingOwner || isSaving}
+                                onChange={(e) =>
+                                  handleOwnerChange(row, rowKey, e.target.value)
+                                }
+                                inputProps={{ 'aria-label': `Owner for ${row.ref_no || rowKey}` }}
+                                sx={{ minWidth: 175, bgcolor: '#FFFFFF', fontSize: '0.8125rem' }}
+                              >
+                                <MenuItem value="">Unassigned</MenuItem>
+                                {inactiveAssignedMember && (
+                                  <MenuItem value={inactiveAssignedMember.user_id}>
+                                    {formatMemberDisplayName(inactiveAssignedMember, false)} (inactive)
+                                  </MenuItem>
+                                )}
+                                {activeMembers.map((m) => (
+                                  <MenuItem key={m.user_id} value={m.user_id}>
+                                    {formatMemberDisplayName(m, false)}
+                                  </MenuItem>
+                                ))}
+                              </Select>
+                            </TableCell>
 
-                        {isAdmin && (
-                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                            <TextField
-                              type="datetime-local"
-                              size="small"
-                              disabled={isSaving || currentStatus !== 'Resolved'}
-                              value={
-                                draft
-                                  ? draft.resolved_at
-                                  : toDatetimeLocalJHB(row.resolved_at)
-                              }
-                              onChange={(e) =>
-                                handleDraftChange(rowKey, row, 'resolved_at', e.target.value)
-                              }
-                              slotProps={{
-                                htmlInput: {
-                                  'aria-label': `Resolved datetime for ${row.ref_no || rowKey}`,
-                                },
-                              }}
-                              sx={{ minWidth: 195, bgcolor: '#FFFFFF' }}
-                            />
-                          </TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              <Button
+                                size="small"
+                                variant={issueEscalations.length > 0 ? 'outlined' : 'contained'}
+                                color={issueEscalations.length > 0 ? 'primary' : 'warning'}
+                                startIcon={<HistoryOutlined sx={{ fontSize: 16 }} />}
+                                endIcon={
+                                  <Chip
+                                    size="small"
+                                    label={issueEscalations.length}
+                                    sx={{
+                                      height: 20,
+                                      fontSize: '0.7rem',
+                                      fontWeight: 700,
+                                      pointerEvents: 'none',
+                                    }}
+                                  />
+                                }
+                                onClick={() => setActiveEscalationIssue(row)}
+                                sx={{ minHeight: 36, whiteSpace: 'nowrap' }}
+                              >
+                                Escalations
+                              </Button>
+                            </TableCell>
+
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              <TextField
+                                type="datetime-local"
+                                size="small"
+                                disabled={isSaving}
+                                value={
+                                  draft
+                                    ? draft.site_visit_datetime
+                                    : toDatetimeLocalJHB(row.site_visit_datetime)
+                                }
+                                onChange={(e) =>
+                                  handleDraftChange(
+                                    rowKey,
+                                    row,
+                                    'site_visit_datetime',
+                                    e.target.value
+                                  )
+                                }
+                                slotProps={{
+                                  htmlInput: {
+                                    'aria-label': `Site visit datetime for ${row.ref_no || rowKey}`,
+                                  },
+                                }}
+                                sx={{ minWidth: 195, bgcolor: '#FFFFFF' }}
+                              />
+                            </TableCell>
+
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              <TextField
+                                type="datetime-local"
+                                size="small"
+                                disabled={isSaving || currentStatus !== 'Resolved'}
+                                value={
+                                  draft
+                                    ? draft.resolved_at
+                                    : toDatetimeLocalJHB(row.resolved_at)
+                                }
+                                onChange={(e) =>
+                                  handleDraftChange(rowKey, row, 'resolved_at', e.target.value)
+                                }
+                                slotProps={{
+                                  htmlInput: {
+                                    'aria-label': `Resolved datetime for ${row.ref_no || rowKey}`,
+                                  },
+                                }}
+                                sx={{ minWidth: 195, bgcolor: '#FFFFFF' }}
+                              />
+                            </TableCell>
+                          </>
                         )}
 
                         <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
@@ -2430,7 +2578,7 @@ export function ReportedIssuesTab({
                           </Typography>
                         </TableCell>
 
-                        {isAdmin && (
+                        {canAccessCommittee && (
                           <>
                             <TableCell
                               sx={{
@@ -2500,6 +2648,23 @@ export function ReportedIssuesTab({
         </CardContent>
       </Card>
         </>
+      )}
+
+      {canAccessCommittee && (
+        <IssueEscalationDialog
+          open={Boolean(activeEscalationIssue)}
+          issue={activeEscalationIssue}
+          members={members}
+          isAdmin={Boolean(isAdmin)}
+          onClose={() => setActiveEscalationIssue(null)}
+          onEscalationSaved={async (updatedIssue) => {
+            if (updatedIssue) {
+              setActiveEscalationIssue(updatedIssue);
+            }
+            await fetchIssues();
+            onDataChanged?.();
+          }}
+        />
       )}
     </Box>
   );
