@@ -8,7 +8,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:09+00:00"
+    "last_collected": "2026-12-03T12:10:20+00:00"
   },
   "Suideroord": {
     "ward": "54",
@@ -19,7 +19,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:11+00:00"
+    "last_collected": "2026-12-03T12:10:22+00:00"
   },
   "Winchester Hills": {
     "ward": "54/55",
@@ -30,7 +30,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:14+00:00"
+    "last_collected": "2026-12-03T12:10:25+00:00"
   },
   "Crown Gardens": {
     "ward": "54",
@@ -41,7 +41,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:16+00:00"
+    "last_collected": "2026-12-03T12:10:28+00:00"
   },
   "Ridgeway": {
     "ward": "54",
@@ -52,7 +52,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:19+00:00"
+    "last_collected": "2026-12-03T12:10:31+00:00"
   },
   "Ormonde": {
     "ward": "54",
@@ -63,7 +63,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:21+00:00"
+    "last_collected": "2026-12-03T12:10:34+00:00"
   },
   "Evans Park": {
     "ward": "54",
@@ -74,7 +74,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:24+00:00"
+    "last_collected": "2026-12-03T12:10:37+00:00"
   },
   "Booysens Reserve": {
     "ward": "54",
@@ -85,7 +85,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:26+00:00"
+    "last_collected": "2026-12-03T12:10:40+00:00"
   },
   "Booysens": {
     "ward": "54",
@@ -96,7 +96,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:28+00:00"
+    "last_collected": "2026-12-03T12:10:43+00:00"
   },
   "Theta": {
     "ward": "54",
@@ -108,7 +108,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:31+00:00"
+    "last_collected": "2026-12-03T12:10:46+00:00"
   },
   "Xavier Reef": {
     "ward": "54/55",
@@ -117,8 +117,8 @@
       "Xavier"
     ],
     "area_id": null,
-    "status": "needs_review",
-    "tried": 1,
+    "status": "not_found",
+    "tried": 2,
     "candidates": [
       {
         "id": "za_gt_jhb_villagemainreefgoldmine_bige",
@@ -188,7 +188,7 @@
     "status": "ok",
     "tried": 0,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:34+00:00"
+    "last_collected": "2026-12-03T12:10:49+00:00"
   },
   "Chrisville": {
     "ward": "55",
@@ -199,7 +199,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:36+00:00"
+    "last_collected": "2026-12-03T12:10:53+00:00"
   },
   "Haddon": {
     "ward": "55",
@@ -210,7 +210,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:39+00:00"
+    "last_collected": "2026-12-03T12:10:55+00:00"
   },
   "Lindberg Park": {
     "ward": "55",
@@ -221,7 +221,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:41+00:00"
+    "last_collected": "2026-12-03T12:10:58+00:00"
   },
   "Gillview": {
     "ward": "55",
@@ -232,7 +232,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:44+00:00"
+    "last_collected": "2026-12-03T12:11:00+00:00"
   },
   "Turf Club": {
     "ward": "55",
@@ -243,7 +243,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:46+00:00"
+    "last_collected": "2026-12-03T12:11:04+00:00"
   },
   "Turffontein": {
     "ward": "55",
@@ -254,7 +254,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:48+00:00"
+    "last_collected": "2026-12-03T12:11:07+00:00"
   },
   "West Turffontein": {
     "ward": "55",
@@ -265,7 +265,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:51+00:00"
+    "last_collected": "2026-12-03T12:11:09+00:00"
   },
   "Forest Hill": {
     "ward": "55",
@@ -276,7 +276,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:53+00:00"
+    "last_collected": "2026-12-03T12:11:12+00:00"
   },
   "Bellavista": {
     "ward": "55",
@@ -298,7 +298,7 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": "2026-12-02T08:28:55+00:00"
+    "last_collected": "2026-12-03T12:11:15+00:00"
   },
   "Towerby": {
     "ward": "55",
@@ -309,6 +309,6 @@
     "status": "ok",
     "tried": 1,
     "candidates": [],
-    "last_collected": null
+    "last_collected": "2026-12-03T12:10:17+00:00"
   }
 }
