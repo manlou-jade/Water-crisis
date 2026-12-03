@@ -888,9 +888,17 @@ export function ReportedIssuesTab({
         .order('report_date', { ascending: false });
 
       if (canAccessCommittee) {
+        const membersPromise = isAdmin
+          ? supabase.from('members').select('*').order('full_name', { ascending: true })
+          : supabase
+              .from('members')
+              .select('user_id, full_name')
+              .eq('active', true)
+              .order('full_name', { ascending: true });
+
         const [issuesRes, membersRes, escalationsRes] = await Promise.all([
           issuesPromise,
-          supabase.from('members').select('*').order('full_name', { ascending: true }),
+          membersPromise,
           supabase
             .from('issue_escalations')
             .select('*')
@@ -905,7 +913,34 @@ export function ReportedIssuesTab({
           ? (issuesRes.data as unknown as ReportedIssueRow[])
           : [];
         setRows(rawList);
-        setMembers((membersRes.data as CommitteeMember[] | null) ?? []);
+
+        if (isAdmin) {
+          setMembers((membersRes.data as CommitteeMember[] | null) ?? []);
+        } else if (membersRes.error) {
+          setMembers(member ? [member] : []);
+        } else {
+          const minimalMembers = Array.isArray(membersRes.data)
+            ? (membersRes.data as Array<{ user_id: string; full_name: string | null }>).map(
+                (row): CommitteeMember =>
+                  member && row.user_id === member.user_id
+                    ? member
+                    : {
+                        user_id: row.user_id,
+                        email: '',
+                        full_name: row.full_name,
+                        role: 'member',
+                        job_title: null,
+                        active: true,
+                        created_at: '',
+                      }
+              )
+            : [];
+          if (member && !minimalMembers.some((m) => m.user_id === member.user_id)) {
+            minimalMembers.unshift(member);
+          }
+          setMembers(minimalMembers);
+        }
+
         setEscalations((escalationsRes.data as IssueEscalation[] | null) ?? []);
       } else {
         const { data, error } = await issuesPromise;
@@ -927,7 +962,7 @@ export function ReportedIssuesTab({
     } finally {
       setLoading(false);
     }
-  }, [canAccessCommittee]);
+  }, [canAccessCommittee, isAdmin, member]);
 
   useEffect(() => {
     fetchIssues();
@@ -1432,7 +1467,11 @@ export function ReportedIssuesTab({
         Category: normalizeCategoryValue(r.category, r.details ?? ''),
         'Details of issue': r.details ?? '',
         Status: status,
-        Owner: owner ? formatMemberDisplayName(owner) : 'Unassigned',
+        Owner: owner
+          ? formatMemberDisplayName(owner)
+          : r.assigned_to
+            ? 'Assigned (Committee)'
+            : 'Unassigned',
         Escalations: escList.length,
         'Last Escalation': latestEsc ? formatJHBDateTime(latestEsc.escalated_at) : '',
         'Site Visit Date/Time': r.site_visit_datetime
@@ -2482,6 +2521,11 @@ export function ReportedIssuesTab({
                                     {formatMemberDisplayName(inactiveAssignedMember, false)} (inactive)
                                   </MenuItem>
                                 )}
+                                {currentOwnerId &&
+                                  !inactiveAssignedMember &&
+                                  !activeMembers.some((m) => m.user_id === currentOwnerId) && (
+                                    <MenuItem value={currentOwnerId}>Assigned (Committee)</MenuItem>
+                                  )}
                                 {activeMembers.map((m) => (
                                   <MenuItem key={m.user_id} value={m.user_id}>
                                     {formatMemberDisplayName(m, false)}

@@ -14,9 +14,11 @@ import type { User } from '@supabase/supabase-js';
 import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
 import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
+import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
+import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import WaterDropRounded from '@mui/icons-material/WaterDropRounded';
 import WorkspacesOutlined from '@mui/icons-material/WorkspacesOutlined';
@@ -36,7 +38,7 @@ import { TopMentions } from './components/TopMentions';
 import { TrendChart } from './components/TrendChart';
 import { NOTES_CSV_URL, RUNS_CSV_URL, SUPER_ADMIN_EMAIL } from './config.js';
 import { getSampleCsvStrings } from './data/sampleData';
-import { formatMemberDisplayName } from './lib/committeeUtils';
+import { COMMITTEE_DRIVE_FOLDER_URL, formatMemberDisplayName } from './lib/committeeUtils';
 import { useMember } from './lib/members';
 import { supabase } from './lib/supabase';
 import type {
@@ -555,6 +557,20 @@ export default function App() {
                   >
                     SePush API Pulls
                   </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="primary"
+                    component="a"
+                    href={COMMITTEE_DRIVE_FOLDER_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    startIcon={<FolderOutlined sx={{ fontSize: 17 }} />}
+                    endIcon={<OpenInNewRounded sx={{ fontSize: 15 }} />}
+                    sx={{ minHeight: 34, bgcolor: '#FFFFFF' }}
+                  >
+                    Committee Google Drive
+                  </Button>
                 </Box>
               </Container>
             </Box>
@@ -769,6 +785,7 @@ export default function App() {
             isAdmin={isAdmin}
             subTab={committeeSubTab}
             onSubTabChange={setCommitteeSubTab}
+            onNavigateTab={(tab) => setActiveTab(tab)}
             refreshTrigger={issuesRefreshTick}
           />
         </Container>

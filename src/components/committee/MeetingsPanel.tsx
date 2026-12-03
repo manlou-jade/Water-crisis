@@ -17,8 +17,10 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import EventNoteOutlined from '@mui/icons-material/EventNoteOutlined';
+import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import {
+  COMMITTEE_DRIVE_FOLDER_URL,
   formatJHBDateOnly,
   formatMemberDisplayName,
   getTodayDateKeyJHB,
@@ -182,17 +184,31 @@ export function MeetingsPanel({
               Minutes links and action items from each committee meeting (newest first).
             </Typography>
           </Box>
-          {isAdmin && (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
             <Button
-              variant="contained"
+              variant="outlined"
               size="small"
-              startIcon={<AddRounded />}
-              onClick={openAddDialog}
+              href={COMMITTEE_DRIVE_FOLDER_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              startIcon={<FolderOutlined />}
+              endIcon={<OpenInNewRounded sx={{ fontSize: 16 }} />}
               sx={{ minHeight: 44 }}
             >
-              Add Meeting
+              Committee Google Drive
             </Button>
-          )}
+            {isAdmin && (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<AddRounded />}
+                onClick={openAddDialog}
+                sx={{ minHeight: 44 }}
+              >
+                Add Meeting
+              </Button>
+            )}
+          </Box>
         </CardContent>
       </Card>
 
@@ -309,7 +325,12 @@ export function MeetingsPanel({
                                 {task.title}
                               </Typography>
                               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                                Owner: {assignee ? formatMemberDisplayName(assignee) : 'Unassigned'}
+                                Owner:{' '}
+                                {assignee
+                                  ? formatMemberDisplayName(assignee)
+                                  : task.assigned_to
+                                    ? 'Assigned (Committee)'
+                                    : 'Unassigned'}
                                 {task.due_date ? ` · Due ${formatJHBDateOnly(task.due_date)}` : ''}
                               </Typography>
                             </Box>

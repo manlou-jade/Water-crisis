@@ -4,19 +4,30 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
 import Skeleton from '@mui/material/Skeleton';
-import Tab from '@mui/material/Tab';
-import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
-import AssignmentTurnedInOutlined from '@mui/icons-material/AssignmentTurnedInOutlined';
+import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
+import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import EventNoteOutlined from '@mui/icons-material/EventNoteOutlined';
+import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import ListAltOutlined from '@mui/icons-material/ListAltOutlined';
+import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import TaskAltOutlined from '@mui/icons-material/TaskAltOutlined';
-import { getTodayDateKeyJHB } from '../../lib/committeeUtils';
+import {
+  COMMITTEE_DRIVE_FOLDER_URL,
+  formatMemberDisplayName,
+  getTodayDateKeyJHB,
+} from '../../lib/committeeUtils';
 import { supabase } from '../../lib/supabase';
 import type {
   CommitteeMember,
@@ -39,6 +50,7 @@ interface CommitteeWorkspaceProps {
   isAdmin: boolean;
   subTab: CommitteeSubTab;
   onSubTabChange: (tab: CommitteeSubTab) => void;
+  onNavigateTab?: (tab: 'jw-issues' | 'sepush-pulls') => void;
   refreshTrigger?: number;
   onIssuesMutated?: () => void;
 }
@@ -95,6 +107,7 @@ export function CommitteeWorkspace({
   isAdmin,
   subTab,
   onSubTabChange,
+  onNavigateTab,
   refreshTrigger = 0,
   onIssuesMutated,
 }: CommitteeWorkspaceProps) {
@@ -117,44 +130,82 @@ export function CommitteeWorkspace({
     }
   }, [isAdmin, subTab, onSubTabChange]);
 
-  const loadWorkspaceData = useCallback(async (isBackground = false) => {
-    if (isBackground) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setFetchError(null);
+  const loadWorkspaceData = useCallback(
+    async (isBackground = false) => {
+      if (isBackground) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setFetchError(null);
 
-    try {
-      const [issuesRes, escalationsRes, meetingsRes, tasksRes, membersRes] = await Promise.all([
-        supabase.from('reported_issues').select('*').order('report_date', { ascending: false }),
-        supabase
-          .from('issue_escalations')
-          .select('*')
-          .order('escalated_at', { ascending: false }),
-        supabase.from('meetings').select('*').order('meeting_date', { ascending: false }),
-        supabase.from('tasks').select('*').order('created_at', { ascending: false }),
-        supabase.from('members').select('*').order('full_name', { ascending: true }),
-      ]);
+      try {
+        const membersPromise = isAdmin
+          ? supabase.from('members').select('*').order('full_name', { ascending: true })
+          : supabase
+              .from('members')
+              .select('user_id, full_name')
+              .eq('active', true)
+              .order('full_name', { ascending: true });
 
-      if (issuesRes.error) throw new Error(issuesRes.error.message);
-      if (escalationsRes.error) throw new Error(escalationsRes.error.message);
-      if (meetingsRes.error) throw new Error(meetingsRes.error.message);
-      if (tasksRes.error) throw new Error(tasksRes.error.message);
-      if (membersRes.error) throw new Error(membersRes.error.message);
+        const [issuesRes, escalationsRes, meetingsRes, tasksRes, membersRes] = await Promise.all([
+          supabase.from('reported_issues').select('*').order('report_date', { ascending: false }),
+          supabase
+            .from('issue_escalations')
+            .select('*')
+            .order('escalated_at', { ascending: false }),
+          supabase.from('meetings').select('*').order('meeting_date', { ascending: false }),
+          supabase.from('tasks').select('*').order('created_at', { ascending: false }),
+          membersPromise,
+        ]);
 
-      setIssues((issuesRes.data as ReportedIssueRow[] | null) ?? []);
-      setEscalations((escalationsRes.data as IssueEscalation[] | null) ?? []);
-      setMeetings((meetingsRes.data as MeetingRecord[] | null) ?? []);
-      setTasks((tasksRes.data as CommitteeTask[] | null) ?? []);
-      setMembers((membersRes.data as CommitteeMember[] | null) ?? []);
-    } catch (err) {
-      setFetchError(err instanceof Error ? err.message : 'Unable to load committee workspace.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+        if (issuesRes.error) throw new Error(issuesRes.error.message);
+        if (escalationsRes.error) throw new Error(escalationsRes.error.message);
+        if (meetingsRes.error) throw new Error(meetingsRes.error.message);
+        if (tasksRes.error) throw new Error(tasksRes.error.message);
+
+        if (isAdmin) {
+          if (membersRes.error) throw new Error(membersRes.error.message);
+          setMembers((membersRes.data as CommitteeMember[] | null) ?? []);
+        } else if (membersRes.error || !Array.isArray(membersRes.data)) {
+          // Non-admins only need their own record if RLS restricts the members table.
+          setMembers([member]);
+        } else {
+          // Strip member details (email, role, job_title, active, created_at) for non-admins.
+          const displayRows: CommitteeMember[] = (
+            membersRes.data as Array<{ user_id: string; full_name: string | null }>
+          ).map((row) =>
+            row.user_id === member.user_id
+              ? member
+              : {
+                  user_id: row.user_id,
+                  full_name: row.full_name,
+                  email: '',
+                  role: 'member',
+                  job_title: null,
+                  active: true,
+                  created_at: '',
+                }
+          );
+          if (!displayRows.some((m) => m.user_id === member.user_id)) {
+            displayRows.unshift(member);
+          }
+          setMembers(displayRows);
+        }
+
+        setIssues((issuesRes.data as ReportedIssueRow[] | null) ?? []);
+        setEscalations((escalationsRes.data as IssueEscalation[] | null) ?? []);
+        setMeetings((meetingsRes.data as MeetingRecord[] | null) ?? []);
+        setTasks((tasksRes.data as CommitteeTask[] | null) ?? []);
+      } catch (err) {
+        setFetchError(err instanceof Error ? err.message : 'Unable to load committee workspace.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [isAdmin, member]
+  );
 
   useEffect(() => {
     loadWorkspaceData(false);
@@ -233,11 +284,16 @@ export function CommitteeWorkspace({
       <Box
         aria-busy="true"
         aria-label="Loading committee workspace"
-        sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}
+        sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2.5 }}
       >
-        <Skeleton variant="rounded" height={124} sx={{ borderRadius: 3 }} />
-        <Skeleton variant="rounded" height={48} sx={{ borderRadius: 2 }} />
-        <Skeleton variant="rounded" height={320} sx={{ borderRadius: 3 }} />
+        <Skeleton
+          variant="rounded"
+          sx={{ width: { xs: '100%', md: 280 }, height: { xs: 220, md: 480 }, borderRadius: 3 }}
+        />
+        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          <Skeleton variant="rounded" height={124} sx={{ borderRadius: 3 }} />
+          <Skeleton variant="rounded" height={320} sx={{ borderRadius: 3 }} />
+        </Box>
       </Box>
     );
   }
@@ -257,179 +313,391 @@ export function CommitteeWorkspace({
     );
   }
 
+  const workspaceMenuItems: Array<{
+    value: CommitteeSubTab;
+    label: string;
+    subtitle: string;
+    badge?: number;
+    badgeColor?: 'primary' | 'warning' | 'error' | 'default';
+    icon: typeof TaskAltOutlined;
+  }> = [
+    {
+      value: 'my-tasks',
+      label: 'My Tasks',
+      subtitle: 'Assigned to you',
+      badge: summaryCounts.myOpenTasks,
+      badgeColor: summaryCounts.myOpenTasks > 0 ? 'primary' : 'default',
+      icon: TaskAltOutlined,
+    },
+    {
+      value: 'all-tasks',
+      label: 'All Tasks',
+      subtitle: isAdmin ? 'Create, assign & track' : 'Committee action list',
+      badge: tasks.length,
+      badgeColor: 'default',
+      icon: ListAltOutlined,
+    },
+    {
+      value: 'follow-ups',
+      label: 'Case Follow-ups',
+      subtitle: 'Open faults & escalations',
+      badge: summaryCounts.openIssues,
+      badgeColor: summaryCounts.overdueFollowUps > 0 ? 'warning' : 'default',
+      icon: HistoryOutlined,
+    },
+    {
+      value: 'meetings',
+      label: 'Meetings & Minutes',
+      subtitle: 'Agendas, notes & actions',
+      badge: meetings.length,
+      badgeColor: 'default',
+      icon: EventNoteOutlined,
+    },
+    ...(isAdmin
+      ? [
+          {
+            value: 'members' as const,
+            label: 'Members (Admin)',
+            subtitle: 'Add & manage access',
+            badge: members.length,
+            badgeColor: 'default' as const,
+            icon: GroupOutlined,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-      <Card>
-        <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
-          <Box
-            sx={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 1.5,
-              mb: 2,
-            }}
-          >
-            <Box>
-              <Typography variant="h6" sx={{ color: 'text.primary' }}>
-                Committee Workspace Summary
-              </Typography>
-              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                Internal case follow-ups, escalations, meeting minutes, and assigned actions
-              </Typography>
-            </Box>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<RefreshRounded />}
-              onClick={() => loadWorkspaceData(true)}
-              disabled={refreshing}
-              sx={{ minHeight: 40 }}
-            >
-              {refreshing ? 'Refreshing...' : 'Refresh workspace'}
-            </Button>
-          </Box>
-
-          <Grid container spacing={1.5}>
-            <Grid size={{ xs: 6, sm: 4, md: 2.4 }}>
-              <SummaryMetric label="Open issues" value={summaryCounts.openIssues} highlight="primary" />
-            </Grid>
-            <Grid size={{ xs: 6, sm: 4, md: 2.4 }}>
-              <SummaryMetric
-                label="Never escalated"
-                value={summaryCounts.neverEscalated}
-                highlight="error"
-              />
-            </Grid>
-            <Grid size={{ xs: 6, sm: 4, md: 2.4 }}>
-              <SummaryMetric
-                label="Overdue follow-ups"
-                value={summaryCounts.overdueFollowUps}
-                highlight="warning"
-              />
-            </Grid>
-            <Grid size={{ xs: 6, sm: 6, md: 2.4 }}>
-              <SummaryMetric
-                label="My open tasks"
-                value={summaryCounts.myOpenTasks}
-                highlight="primary"
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 2.4 }}>
-              <SummaryMetric
-                label="Tasks overdue"
-                value={summaryCounts.tasksOverdue}
-                highlight="error"
-              />
-            </Grid>
-          </Grid>
-        </CardContent>
-      </Card>
-
-      <Card sx={{ overflow: 'hidden' }}>
-        <Tabs
-          value={activeSubTab}
-          onChange={(_, next: CommitteeSubTab) => onSubTabChange(next)}
-          aria-label="Committee workspace sections"
-          variant="scrollable"
-          scrollButtons="auto"
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: { xs: 'column', md: 'row' },
+        alignItems: 'flex-start',
+        gap: 2.5,
+      }}
+    >
+      <Card
+        component="nav"
+        aria-label="Committee member menu"
+        sx={{
+          width: { xs: '100%', md: 280 },
+          flexShrink: 0,
+          position: { md: 'sticky' },
+          top: { md: 24 },
+        }}
+      >
+        <Box
           sx={{
-            px: { xs: 1, sm: 2 },
-            borderBottom: '1px solid rgba(145, 158, 171, 0.16)',
-            minHeight: 48,
-            '& .MuiTab-root': {
-              minHeight: 48,
-              textTransform: 'none',
-              fontWeight: 600,
-            },
+            p: 2,
+            bgcolor: '#F0F7FC',
+            borderBottom: '1px solid #B6DCF2',
           }}
         >
-          <Tab
-            icon={<TaskAltOutlined sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            label="My Tasks"
-            value="my-tasks"
-          />
-          <Tab
-            icon={<ListAltOutlined sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            label="All Tasks"
-            value="all-tasks"
-          />
-          <Tab
-            icon={<HistoryOutlined sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            label="Case Follow-ups"
-            value="follow-ups"
-          />
-          <Tab
-            icon={<EventNoteOutlined sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            label="Meetings"
-            value="meetings"
-          />
-          {isAdmin && (
-            <Tab
-              icon={<GroupOutlined sx={{ fontSize: 18 }} />}
-              iconPosition="start"
-              label="Members"
-              value="members"
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#004B7A' }}>
+              Committee Menu
+            </Typography>
+            <Chip
+              size="small"
+              label={isAdmin ? 'Admin' : 'Member'}
+              color={isAdmin ? 'primary' : 'default'}
+              variant={isAdmin ? 'filled' : 'outlined'}
+              sx={{ height: 22, fontSize: '0.7rem', fontWeight: 700 }}
             />
-          )}
-        </Tabs>
+          </Box>
+          <Typography
+            variant="caption"
+            sx={{ color: 'text.secondary', display: 'block', mt: 0.5, fontWeight: 500 }}
+          >
+            {formatMemberDisplayName(member)}
+          </Typography>
+        </Box>
+
+        <Box sx={{ p: 1 }}>
+          <Typography
+            variant="overline"
+            sx={{
+              px: 1.5,
+              pt: 0.75,
+              pb: 0.5,
+              display: 'block',
+              color: 'text.secondary',
+              fontWeight: 700,
+              letterSpacing: 0.6,
+            }}
+          >
+            Workspace
+          </Typography>
+
+          <List disablePadding sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+            {workspaceMenuItems.map((item) => {
+              const Icon = item.icon;
+              const selected = activeSubTab === item.value;
+              return (
+                <ListItemButton
+                  key={item.value}
+                  selected={selected}
+                  onClick={() => onSubTabChange(item.value)}
+                  sx={{
+                    minHeight: 48,
+                    borderRadius: 2,
+                    px: 1.5,
+                    '&.Mui-selected': {
+                      bgcolor: '#E6F2FA',
+                      color: '#004B7A',
+                      '&:hover': { bgcolor: '#D9ECFA' },
+                    },
+                  }}
+                >
+                  <ListItemIcon
+                    sx={{
+                      minWidth: 34,
+                      color: selected ? 'primary.main' : 'text.secondary',
+                    }}
+                  >
+                    <Icon fontSize="small" aria-hidden="true" />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={item.label}
+                    secondary={item.subtitle}
+                    slotProps={{
+                      primary: {
+                        variant: 'body2',
+                        sx: { fontWeight: selected ? 700 : 600, lineHeight: 1.25 },
+                      },
+                      secondary: {
+                        variant: 'caption',
+                        sx: { color: 'text.secondary', lineHeight: 1.2 },
+                      },
+                    }}
+                  />
+                  {item.badge !== undefined && (
+                    <Chip
+                      size="small"
+                      label={item.badge}
+                      color={item.badgeColor ?? 'default'}
+                      variant={selected ? 'filled' : 'outlined'}
+                      sx={{ ml: 1, height: 22, fontSize: '0.72rem', fontWeight: 700 }}
+                    />
+                  )}
+                </ListItemButton>
+              );
+            })}
+          </List>
+
+          <Divider sx={{ my: 1.5 }} />
+
+          <Typography
+            variant="overline"
+            sx={{
+              px: 1.5,
+              pb: 0.5,
+              display: 'block',
+              color: 'text.secondary',
+              fontWeight: 700,
+              letterSpacing: 0.6,
+            }}
+          >
+            Tools &amp; Shared Files
+          </Typography>
+
+          <List disablePadding sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+            {onNavigateTab && (
+              <>
+                <ListItemButton
+                  onClick={() => onNavigateTab('jw-issues')}
+                  sx={{ minHeight: 48, borderRadius: 2, px: 1.5 }}
+                >
+                  <ListItemIcon sx={{ minWidth: 34, color: 'text.secondary' }}>
+                    <AssignmentOutlined fontSize="small" aria-hidden="true" />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary="Reported Issues & CSV"
+                    secondary="Upload, paste, assign & export"
+                    slotProps={{
+                      primary: { variant: 'body2', sx: { fontWeight: 600, lineHeight: 1.25 } },
+                      secondary: { variant: 'caption', sx: { lineHeight: 1.2 } },
+                    }}
+                  />
+                </ListItemButton>
+
+                <ListItemButton
+                  onClick={() => onNavigateTab('sepush-pulls')}
+                  sx={{ minHeight: 48, borderRadius: 2, px: 1.5 }}
+                >
+                  <ListItemIcon sx={{ minWidth: 34, color: 'text.secondary' }}>
+                    <CloudSyncOutlined fontSize="small" aria-hidden="true" />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary="SePush API Pulls"
+                    secondary="Pull logs & 1-year exports"
+                    slotProps={{
+                      primary: { variant: 'body2', sx: { fontWeight: 600, lineHeight: 1.25 } },
+                      secondary: { variant: 'caption', sx: { lineHeight: 1.2 } },
+                    }}
+                  />
+                </ListItemButton>
+              </>
+            )}
+
+            <ListItemButton
+              component="a"
+              href={COMMITTEE_DRIVE_FOLDER_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              sx={{
+                minHeight: 48,
+                borderRadius: 2,
+                px: 1.5,
+                bgcolor: '#F9FAFB',
+                border: '1px solid rgba(145, 158, 171, 0.24)',
+                '&:hover': { bgcolor: '#F0F7FC', borderColor: '#B6DCF2' },
+              }}
+            >
+              <ListItemIcon sx={{ minWidth: 34, color: 'primary.main' }}>
+                <FolderOutlined fontSize="small" aria-hidden="true" />
+              </ListItemIcon>
+              <ListItemText
+                primary="Committee Google Drive"
+                secondary="Open shared folder"
+                slotProps={{
+                  primary: {
+                    variant: 'body2',
+                    sx: { fontWeight: 700, color: '#004B7A', lineHeight: 1.25 },
+                  },
+                  secondary: { variant: 'caption', sx: { lineHeight: 1.2 } },
+                }}
+              />
+              <OpenInNewRounded sx={{ fontSize: 16, color: 'primary.main', ml: 0.5 }} />
+            </ListItemButton>
+          </List>
+        </Box>
       </Card>
 
-      {activeSubTab === 'my-tasks' && (
-        <MyTasksPanel
-          member={member}
-          tasks={tasks}
-          meetingsById={meetingsById}
-          issuesById={issuesById}
-          onTaskUpdated={() => loadWorkspaceData(true)}
-          onOpenIssue={(issue) => setSelectedIssueForEscalation(issue)}
-        />
-      )}
+      <Box sx={{ flex: 1, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+        <Card>
+          <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1.5,
+                mb: 2,
+              }}
+            >
+              <Box>
+                <Typography variant="h6" sx={{ color: 'text.primary' }}>
+                  Committee Workspace Summary
+                </Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                  Internal case follow-ups, escalations, meeting minutes, and assigned actions
+                </Typography>
+              </Box>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<RefreshRounded />}
+                onClick={() => loadWorkspaceData(true)}
+                disabled={refreshing}
+                sx={{ minHeight: 40 }}
+              >
+                {refreshing ? 'Refreshing...' : 'Refresh workspace'}
+              </Button>
+            </Box>
 
-      {activeSubTab === 'all-tasks' && (
-        <AllTasksPanel
-          tasks={tasks}
-          members={members}
-          meetings={meetings}
-          issues={issues}
-          isAdmin={isAdmin}
-          onTasksChanged={() => loadWorkspaceData(true)}
-          onOpenIssue={(issue) => setSelectedIssueForEscalation(issue)}
-        />
-      )}
+            <Grid container spacing={1.5}>
+              <Grid size={{ xs: 6, sm: 4, lg: 2.4 }}>
+                <SummaryMetric
+                  label="Open issues"
+                  value={summaryCounts.openIssues}
+                  highlight="primary"
+                />
+              </Grid>
+              <Grid size={{ xs: 6, sm: 4, lg: 2.4 }}>
+                <SummaryMetric
+                  label="Never escalated"
+                  value={summaryCounts.neverEscalated}
+                  highlight="error"
+                />
+              </Grid>
+              <Grid size={{ xs: 6, sm: 4, lg: 2.4 }}>
+                <SummaryMetric
+                  label="Overdue follow-ups"
+                  value={summaryCounts.overdueFollowUps}
+                  highlight="warning"
+                />
+              </Grid>
+              <Grid size={{ xs: 6, sm: 6, lg: 2.4 }}>
+                <SummaryMetric
+                  label="My open tasks"
+                  value={summaryCounts.myOpenTasks}
+                  highlight="primary"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, lg: 2.4 }}>
+                <SummaryMetric
+                  label="Tasks overdue"
+                  value={summaryCounts.tasksOverdue}
+                  highlight="error"
+                />
+              </Grid>
+            </Grid>
+          </CardContent>
+        </Card>
 
-      {activeSubTab === 'follow-ups' && (
-        <CaseFollowUpsPanel
-          member={member}
-          issues={issues}
-          escalations={escalations}
-          members={members}
-          onSelectIssue={(issue) => setSelectedIssueForEscalation(issue)}
-        />
-      )}
+        {activeSubTab === 'my-tasks' && (
+          <MyTasksPanel
+            member={member}
+            tasks={tasks}
+            meetingsById={meetingsById}
+            issuesById={issuesById}
+            onTaskUpdated={() => loadWorkspaceData(true)}
+            onOpenIssue={(issue) => setSelectedIssueForEscalation(issue)}
+          />
+        )}
 
-      {activeSubTab === 'meetings' && (
-        <MeetingsPanel
-          meetings={meetings}
-          tasks={tasks}
-          members={members}
-          isAdmin={isAdmin}
-          onMeetingsChanged={() => loadWorkspaceData(true)}
-        />
-      )}
+        {activeSubTab === 'all-tasks' && (
+          <AllTasksPanel
+            tasks={tasks}
+            members={members}
+            meetings={meetings}
+            issues={issues}
+            isAdmin={isAdmin}
+            onTasksChanged={() => loadWorkspaceData(true)}
+            onOpenIssue={(issue) => setSelectedIssueForEscalation(issue)}
+          />
+        )}
 
-      {activeSubTab === 'members' && isAdmin && (
-        <MembersPanel
-          currentMember={member}
-          members={members}
-          onMembersChanged={() => loadWorkspaceData(true)}
-        />
-      )}
+        {activeSubTab === 'follow-ups' && (
+          <CaseFollowUpsPanel
+            member={member}
+            issues={issues}
+            escalations={escalations}
+            members={members}
+            onSelectIssue={(issue) => setSelectedIssueForEscalation(issue)}
+          />
+        )}
+
+        {activeSubTab === 'meetings' && (
+          <MeetingsPanel
+            meetings={meetings}
+            tasks={tasks}
+            members={members}
+            isAdmin={isAdmin}
+            onMeetingsChanged={() => loadWorkspaceData(true)}
+          />
+        )}
+
+        {activeSubTab === 'members' && isAdmin && (
+          <MembersPanel
+            currentMember={member}
+            members={members}
+            onMembersChanged={() => loadWorkspaceData(true)}
+          />
+        )}
+      </Box>
 
       <IssueEscalationDialog
         open={Boolean(selectedIssueForEscalation)}

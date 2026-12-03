@@ -112,7 +112,11 @@ export function CaseFollowUpsPanel({
         daysOpen,
         nextFollowUpOn,
         isFollowUpDueOrOverdue,
-        ownerName: owner ? formatMemberDisplayName(owner, false) : 'Unassigned',
+        ownerName: owner
+          ? formatMemberDisplayName(owner, false)
+          : issue.assigned_to
+            ? 'Assigned (Committee)'
+            : 'Unassigned',
       };
     });
 

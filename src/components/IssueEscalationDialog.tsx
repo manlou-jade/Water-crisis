@@ -338,7 +338,13 @@ export function IssueEscalationDialog({
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {issue.ref_no || '—'}
                   {issue.meter_no ? ` · Meter ${issue.meter_no}` : ''}
-                  {` · Owner: ${ownerMember ? formatMemberDisplayName(ownerMember, false) : 'Unassigned'}`}
+                  {` · Owner: ${
+                    ownerMember
+                      ? formatMemberDisplayName(ownerMember, false)
+                      : issue.assigned_to
+                        ? 'Assigned (Committee)'
+                        : 'Unassigned'
+                  }`}
                 </Typography>
               </Grid>
               <Grid size={{ xs: 12 }}>

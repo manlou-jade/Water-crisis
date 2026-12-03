@@ -247,7 +247,11 @@ export function AllTasksPanel({
       return {
         Title: t.title,
         Description: t.description ?? '',
-        Assignee: assignee ? formatMemberDisplayName(assignee) : 'Unassigned',
+        Assignee: assignee
+          ? formatMemberDisplayName(assignee)
+          : t.assigned_to
+            ? 'Assigned (Committee)'
+            : 'Unassigned',
         Status: t.status,
         Priority: t.priority,
         'Due Date': t.due_date ? formatJHBDateOnly(t.due_date) : '',
@@ -484,7 +488,11 @@ export function AllTasksPanel({
                         )}
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                        {assignee ? formatMemberDisplayName(assignee) : 'Unassigned'}
+                        {assignee
+                          ? formatMemberDisplayName(assignee)
+                          : task.assigned_to
+                            ? 'Assigned (Committee)'
+                            : 'Unassigned'}
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         <Chip

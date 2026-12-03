@@ -67,12 +67,15 @@ export function formatJHBDateOnly(value: string | null | undefined): string {
   }).format(dt);
 }
 
+export const COMMITTEE_DRIVE_FOLDER_URL =
+  'https://drive.google.com/drive/folders/185TIbzl6_ujc43IRfD-tsnwDdhgPJD_E';
+
 export function formatMemberDisplayName(
   member: Pick<CommitteeMember, 'full_name' | 'job_title' | 'email'> | null | undefined,
   includeJobTitle = true
 ): string {
   if (!member) return 'Unknown member';
-  const name = member.full_name?.trim() || member.email;
+  const name = member.full_name?.trim() || member.email?.trim() || 'Committee member';
   const title = member.job_title?.trim();
   if (includeJobTitle && title) {
     return `${name} (${title})`;
