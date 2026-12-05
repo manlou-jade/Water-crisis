@@ -1,4 +1,8 @@
 suburb,ward,created,last_active,body,streets,infrastructure,supply_issue,source_type
+Winchester Hills,54/55,2026-12-05T11:14:30+02:00,2026-12-05T11:03:20+02:00,No current problems reported.,,,0,other
+Haddon,55,2026-12-04T18:21:28+02:00,2026-12-04T18:21:28+02:00,There is no hot water from the taps on Joachim Street in Haddon.,Joachim Street,,0,other
+Haddon,55,2026-12-04T13:39:43+02:00,2026-12-04T13:42:10+02:00,Water is off on Rifle Range and Wepener Street in Haddon.,Wepener Street,,1,other
+Forest Hill,55,2026-12-04T13:36:45+02:00,2026-12-04T13:36:45+02:00,Water is off on Stamford Street in Forest Hill.,Stamford Street,,1,other
 Forest Hill,55,2026-12-03T19:35:21+02:00,2026-12-03T19:35:21+02:00,"Forest Hill Tower is on bypass and supplying fairly, according to Johannesburg Water’s 3 December system update.",,Forest Hill Tower,1,official_mention
 Turffontein,55,2026-12-03T11:15:30+02:00,2026-12-03T11:15:30+02:00,Is anyone else in Turffontein experiencing a water issue?,,,0,other
 Robertsham,55,2026-12-03T05:21:52+02:00,2026-12-03T11:06:12+02:00,Water meters on Port Road in Robertsham appear to have been vandalized and are leaking. The water department was in the area fixing meters; one household has since found its meter leaking too.,Port Road,,1,other
