@@ -1,4 +1,14 @@
 suburb,ward,created,last_active,body,streets,infrastructure,supply_issue,source_type
+Turf Club,55,2026-12-06T19:01:51+02:00,2026-12-06T19:01:51+02:00,A water pipe has burst on Von Brandis Street in Turf Club.,Von Brandis Street,,1,other
+Turffontein,55,2026-12-06T18:56:00+02:00,2026-12-06T18:56:00+02:00,A burst pipe is reported on Von Brandis Street in Turffontein.,Von Brandis Street,,1,other
+Kenilworth,55,2026-12-06T15:26:52+02:00,2026-12-06T15:26:52+02:00,"Is there water in De Villiers, Kenilworth?",,,0,other
+Robertsham,55,2026-12-06T14:34:12+02:00,2026-12-06T14:34:12+02:00,"Johannesburg advises residents and businesses to register existing boreholes by 30 September 2027. The application fee is R1,240.",,,0,other
+Turffontein,55,2026-12-06T12:04:59+02:00,2026-12-06T12:04:59+02:00,Water has been off on Kennedy Street in Turffontein for about two hours.,Kennedy Street,,0,other
+Robertsham,55,2026-12-06T09:32:29+02:00,2026-12-06T09:32:29+02:00,"A water pipe was reportedly stolen or cut in Robertsham, causing water to leak heavily; another house down the road is also affected.",,,1,other
+Robertsham,55,2026-12-06T09:22:52+02:00,2026-12-06T09:22:52+02:00,"Ward 55 councillor Scott MacGregor asks people in Robertsham to report leaking meters, burst water pipes and water outages to Johannesburg Water, providing the full address. He says this is important under Level 2 water restrictions.",,,1,official_mention
+Kenilworth,55,2026-12-06T09:17:48+02:00,2026-12-06T09:18:04+02:00,Water is off on a street in Kenilworth; the cause is unknown. Kennedy Street is also affected.,Kennedy Street,,1,other
+Winchester Hills,54/55,2026-12-06T08:33:08+02:00,2026-12-06T10:17:33+02:00,Water is off at Winglen Complex on Swartgoud and Endwell Road in Winchester Hills; Johannesburg Water logged faults for Swartgoud and Bosvlier streets. Extremely low water pressure is also reported on Delphinium Street.,Delphinium Street|Endwell Road,,1,official_mention
+Turffontein,55,2026-12-06T00:27:28+02:00,2026-12-06T00:27:28+02:00,Someone in Turffontein asks whether anyone else has had no water since this afternoon.,,,1,other
 Winchester Hills,54/55,2026-12-05T11:14:30+02:00,2026-12-05T11:03:20+02:00,No current problems reported.,,,0,other
 Haddon,55,2026-12-04T18:21:28+02:00,2026-12-04T18:21:28+02:00,There is no hot water from the taps on Joachim Street in Haddon.,Joachim Street,,0,other
 Haddon,55,2026-12-04T13:39:43+02:00,2026-12-04T13:42:10+02:00,Water is off on Rifle Range and Wepener Street in Haddon.,Wepener Street,,1,other
