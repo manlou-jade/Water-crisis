@@ -1,4 +1,6 @@
 suburb,ward,created,last_active,body,streets,infrastructure,supply_issue,source_type
+Forest Hill,55,2026-12-07T18:51:07+02:00,2026-12-07T18:51:07+02:00,"Forest Hill Tower is scheduled for throttling through operational rotations as required. Restrictions may reduce supply by 50%–100%, with some outlets fully closed; timing is subject to operational conditions.",,Forest Hill Tower,1,other
+Forest Hill,55,2026-12-07T10:55:16+02:00,2026-12-07T10:55:16+02:00,Forest Hill Tower is on bypass but supplying fairly. Poor pressure may occur in certain parts of Forest Hill.,,Forest Hill Tower,1,other
 Turf Club,55,2026-12-06T19:01:51+02:00,2026-12-06T19:01:51+02:00,A water pipe has burst on Von Brandis Street in Turf Club.,Von Brandis Street,,1,other
 Turffontein,55,2026-12-06T18:56:00+02:00,2026-12-06T18:56:00+02:00,A burst pipe is reported on Von Brandis Street in Turffontein.,Von Brandis Street,,1,other
 Kenilworth,55,2026-12-06T15:26:52+02:00,2026-12-06T15:26:52+02:00,"Is there water in De Villiers, Kenilworth?",,,0,other
