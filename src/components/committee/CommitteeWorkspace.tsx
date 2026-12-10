@@ -66,31 +66,32 @@ function SummaryMetric({
 }) {
   const palette =
     highlight === 'error' && value > 0
-      ? { color: '#B71D18', bg: '#FFF5F2', border: '#F9B889' }
+      ? { color: '#DC2626', bg: '#FEE2E2', border: '#0F0F14' }
       : highlight === 'warning' && value > 0
-        ? { color: '#B76E00', bg: '#FFFDF2', border: '#F2D379' }
+        ? { color: '#0F0F14', bg: '#FFD600', border: '#0F0F14' }
         : highlight === 'primary'
-          ? { color: '#004B7A', bg: '#F0F7FC', border: '#B6DCF2' }
-          : { color: '#1C252E', bg: '#F9FAFB', border: 'rgba(145, 158, 171, 0.24)' };
+          ? { color: '#0F0F14', bg: '#DBEAFE', border: '#0F0F14' }
+          : { color: '#0F0F14', bg: '#F5F4F8', border: '#0F0F14' };
 
   return (
     <Box
       sx={{
         p: 1.75,
-        borderRadius: 2.5,
+        borderRadius: 2,
         bgcolor: palette.bg,
-        border: `1px solid ${palette.border}`,
+        border: `2px solid ${palette.border}`,
+        boxShadow: '3px 3px 0px #0F0F14',
         height: '100%',
       }}
     >
-      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, display: 'block' }}>
+      <Typography variant="caption" sx={{ color: '#0F0F14', fontWeight: 700, display: 'block' }}>
         {label}
       </Typography>
       <Typography
         variant="h4"
         sx={{
           mt: 0.5,
-          fontWeight: 700,
+          fontWeight: 800,
           fontVariantNumeric: 'tabular-nums',
           color: palette.color,
           fontSize: { xs: '1.375rem', sm: '1.625rem' },
@@ -389,12 +390,12 @@ export function CommitteeWorkspace({
         <Box
           sx={{
             p: 2,
-            bgcolor: '#F0F7FC',
-            borderBottom: '1px solid #B6DCF2',
+            bgcolor: '#EDE9FE',
+            borderBottom: '2px solid #0F0F14',
           }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#004B7A' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0F0F14' }}>
               Committee Menu
             </Typography>
             <Chip
@@ -407,7 +408,7 @@ export function CommitteeWorkspace({
           </Box>
           <Typography
             variant="caption"
-            sx={{ color: 'text.secondary', display: 'block', mt: 0.5, fontWeight: 500 }}
+            sx={{ color: 'text.secondary', display: 'block', mt: 0.5, fontWeight: 600 }}
           >
             {formatMemberDisplayName(member)}
           </Typography>
@@ -442,10 +443,12 @@ export function CommitteeWorkspace({
                     minHeight: 48,
                     borderRadius: 2,
                     px: 1.5,
+                    border: selected ? '2px solid #0F0F14' : '2px solid transparent',
                     '&.Mui-selected': {
-                      bgcolor: '#E6F2FA',
-                      color: '#004B7A',
-                      '&:hover': { bgcolor: '#D9ECFA' },
+                      bgcolor: '#EDE9FE',
+                      color: '#0F0F14',
+                      boxShadow: '2px 2px 0px #0F0F14',
+                      '&:hover': { bgcolor: '#DDD6FE' },
                     },
                   }}
                 >
@@ -549,12 +552,13 @@ export function CommitteeWorkspace({
                 minHeight: 48,
                 borderRadius: 2,
                 px: 1.5,
-                bgcolor: '#F9FAFB',
-                border: '1px solid rgba(145, 158, 171, 0.24)',
-                '&:hover': { bgcolor: '#F0F7FC', borderColor: '#B6DCF2' },
+                bgcolor: '#DBEAFE',
+                border: '2px solid #0F0F14',
+                boxShadow: '2px 2px 0px #0F0F14',
+                '&:hover': { bgcolor: '#BFDBFE' },
               }}
             >
-              <ListItemIcon sx={{ minWidth: 34, color: 'primary.main' }}>
+              <ListItemIcon sx={{ minWidth: 34, color: '#2563EB' }}>
                 <FolderOutlined fontSize="small" aria-hidden="true" />
               </ListItemIcon>
               <ListItemText
@@ -563,12 +567,12 @@ export function CommitteeWorkspace({
                 slotProps={{
                   primary: {
                     variant: 'body2',
-                    sx: { fontWeight: 700, color: '#004B7A', lineHeight: 1.25 },
+                    sx: { fontWeight: 800, color: '#0F0F14', lineHeight: 1.25 },
                   },
                   secondary: { variant: 'caption', sx: { lineHeight: 1.2 } },
                 }}
               />
-              <OpenInNewRounded sx={{ fontSize: 16, color: 'primary.main', ml: 0.5 }} />
+              <OpenInNewRounded sx={{ fontSize: 16, color: '#0F0F14', ml: 0.5 }} />
             </ListItemButton>
           </List>
         </Box>

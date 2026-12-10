@@ -1,8 +1,13 @@
 import Papa from 'papaparse';
 
-export type InfrastructureType = 'reservoir' | 'tower' | 'pump_station' | 'direct_feed';
+export type InfrastructureType = 'reservoir' | 'tower' | 'direct_feed';
 
 export type LabelAnchor = 'top' | 'bottom' | 'left' | 'right';
+
+export interface SupplyAssetLink {
+  assetName: string;
+  detail?: string;
+}
 
 export interface InfrastructureAsset {
   id: string;
@@ -14,6 +19,7 @@ export interface InfrastructureAsset {
   y: number;
   labelAnchor: LabelAnchor;
   isEdgeOrigin?: boolean;
+  feedsAssetName?: string;
   locationNote: string;
 }
 
@@ -26,44 +32,54 @@ export interface SuburbSupplyRecord {
   x: number;
   y: number;
   labelAnchor: LabelAnchor;
-  reservoirs: string[];
-  towers: string[];
-  pumpStations: string[];
-  directFeeds: string[];
+  reservoirs: SupplyAssetLink[];
+  towers: SupplyAssetLink[];
+  directFeeds: SupplyAssetLink[];
+  reservoirsRaw: string;
+  towersRaw: string;
+  directFeedsRaw: string;
   notes: string[];
 }
 
+export const JW_SOURCES = [
+  {
+    label: 'Johannesburg Water: Towers and Reservoirs',
+    url: 'https://www.johannesburgwater.co.za/towers-and-reservoirs-2/',
+  },
+  {
+    label: 'Johannesburg Water: Water Towers',
+    url: 'https://www.johannesburgwater.co.za/johannesburg-water-towers/',
+  },
+];
+
 export const SUPPLY_CSV_PUBLIC_PATH =
-  '/assets/aistudio/Ward_54___55_Water_Supply_by_Suburb_1f481e53.csv';
+  '/assets/aistudio/JW_Verified_Water_Supply_Wards_54_55_5e675b09.csv';
 
-export const BUNDLED_SUPPLY_CSV = `Ward,Suburb,Reservoirs,Towers,Pump Stations,Direct Feeds,Notes
-54,Mondeor,"Alan Manor Reservoir, Crown Gardens Reservoir, Eagle Nest Reservoir",Crown Gardens Tower,"Eikenhof Pump Station, Zwartkopjes Pump Station",Winchester Hill Direct Feed,
-54,Suideroord,Crown Gardens Reservoir,Crown Gardens Tower,"Eikenhof Pump Station, Zwartkopjes Pump Station",Winchester Hill Direct Feed,
-54,Winchester Hills,"Alan Manor Reservoir, Crown Gardens Reservoir","Crown Gardens Tower, Forest Hill Tower","Eikenhof Pump Station, Zwartkopjes Pump Station",Winchester Hill Direct Feed,Also in Ward 55
-54,Crown Gardens,,Crown Gardens Tower,,Hursthill Direct Feed,
-54,Ridgeway,"Alan Manor Reservoir, Crown Gardens Reservoir",Crown Gardens Tower,"Eikenhof Pump Station, Zwartkopjes Pump Station",,
-54,Ormonde,Crown Gardens Reservoir,Crown Gardens Tower,"Eikenhof Pump Station, Zwartkopjes Pump Station",Aeroton Direct Feed,
-54,Xavier Reef,Crown Gardens Reservoir,Crown Gardens Tower,"Eikenhof Pump Station, Zwartkopjes Pump Station",Aeroton Direct Feed,"Falls within Ormonde, same supply"
-54,Evans Park,Crown Gardens Reservoir,Crown Gardens Tower,"Eikenhof Pump Station, Zwartkopjes Pump Station",,
-54,Booysens Reserve,Crown Gardens Reservoir,,"Eikenhof Pump Station, Zwartkopjes Pump Station",,
-54,Booysens,Crown Gardens Reservoir,,"Eikenhof Pump Station, Zwartkopjes Pump Station",RW Abattoir Market Direct Feed,
-54,Theta,Crown Gardens Reservoir,,"Eikenhof Pump Station, Zwartkopjes Pump Station",,
-54,Kibler Park,"Alan Manor Reservoir, Kibler Park Reservoir",,"Eikenhof Pump Station, Zwartkopjes Pump Station",,
-54,Alan Manor,"Alan Manor Reservoir, Eagle Nest Reservoir",,"Eikenhof Pump Station, Zwartkopjes Pump Station",,
-55,Chrisville,,,,,Awaiting screenshot
-55,Chrisville,,Forest Hill Tower,Zwartkopjes Pump Station,,
-55,Haddon,,Forest Hill Tower,Zwartkopjes Pump Station,,
-55,Lindberg Park,,Forest Hill Tower,Zwartkopjes Pump Station,,
-55,Turf Club,,Forest Hill Tower,"Hector Norris Pump Station, Zwartkopjes Pump Station",RW Abattoir Market Direct Feed,
-55,Robertsham,Crown Gardens Reservoir,"Crown Gardens Tower, Forest Hill Tower","Eikenhof Pump Station, Zwartkopjes Pump Station",,
-55,Gillview,,"Crown Gardens Tower, Forest Hill Tower",Zwartkopjes Pump Station,Winchester Hill Direct Feed,
-55,West Turffontein,Crown Gardens Reservoir,Forest Hill Tower,"Eikenhof Pump Station, Zwartkopjes Pump Station",RW Abattoir Market Direct Feed,
-55,Forest Hill,,Forest Hill Tower,"Hector Norris Pump Station, Zwartkopjes Pump Station",,
-55,Turffontein,Crown Gardens Reservoir,Forest Hill Tower,"Eikenhof Pump Station, Hector Norris Pump Station, Zwartkopjes Pump Station",RW Abattoir Market Direct Feed,
-55,Winchester Hills,"Alan Manor Reservoir, Crown Gardens Reservoir","Crown Gardens Tower, Forest Hill Tower","Eikenhof Pump Station, Zwartkopjes Pump Station",Winchester Hill Direct Feed,Also in Ward 54`;
+export const BUNDLED_SUPPLY_CSV = `Ward,Suburb,JW Reservoirs,JW Towers,JW Direct Feeds (RW Connection),Upstream / Bulk Notes
+54,Mondeor,"Crown Gardens Reservoir (Mondeor, Ext. 2, Ext. 5); Alan Manor Reservoir (Mondeor, Ext. 2, Ext. 3)",Crown Gardens Tower (Mondeor Ext. 2),None listed,Eagle Nest Reservoir feeds Alan Manor Reservoir upstream (Eagle Nest table lists Southgate & Mondeor Ext. 4).
+54,Suideroord,Crown Gardens Reservoir,Crown Gardens Tower,None listed,Listed under both Crown Gardens Reservoir and Crown Gardens Tower on JW's official tables.
+54,Winchester Hills,"Crown Gardens Reservoir (Ext. 1, Ext. 2, Ext. 3)","Crown Gardens Tower (Ext. 2, Ext. 3, Ext. 4, Ext. 5); Forest Hill Tower (Ext. 3)",Winchester Hill Direct Feed (RW1284 - Winchester Hills Ext. 2),Also spans Ward 55. Not listed under Alan Manor Reservoir on JW's register.
+54,Crown Gardens,None listed directly (Crown Gardens Reservoir feeds Crown Gardens Tower),Crown Gardens Tower,None listed,"Fed via Crown Gardens Tower (not Hursthill Direct Feed, which serves Crown/Paarlshoop/Riverlea/Mayfair)."
+54,Ridgeway,"Crown Gardens Reservoir (Ext. 4, Ext. 5, Ext. 8); Alan Manor Reservoir (Ext. 4)","Crown Gardens Tower (Ridgeway, Ext. 1, Ext. 3, Ext. 4, Ext. 5, Ext. 8)",None listed,"Supply varies by extension across Crown Gardens Reservoir, Alan Manor Reservoir, and Crown Gardens Tower."
+54,Ormonde,"Crown Gardens Reservoir (Ormonde, Ext. 1, 3, 5-9, 12, 13, 15, 16, 19, 20, 25-40, 43, 44, Ormonde View)","Crown Gardens Tower (Ormonde, Ext. 12)","Aeroton Direct (RW1113 - Ormonde Ext. 16, 20, 21, 22, 23, 24, Ormonde View)","Main Ormonde is on Crown Gardens Reservoir/Tower; specific extensions (Ext. 16, 20-24, Ormonde View) are on Aeroton Direct (RW1113)."
+54,Xavier Reef,Listed under Ormonde (Crown Gardens Reservoir),Listed under Ormonde (Crown Gardens Tower),None listed separately,JW registers list Ormonde extensions rather than Xavier Reef by name.
+54,Evans Park,Crown Gardens Reservoir,Crown Gardens Tower,None listed,Listed under both Crown Gardens Reservoir and Crown Gardens Tower.
+54,Booysens Reserve,Crown Gardens Reservoir (Booysens Reserve & Ext. 1),None,None listed,Gravity/reservoir supply from Crown Gardens Reservoir.
+54,Booysens,Crown Gardens Reservoir,None,None listed,Gravity/reservoir supply from Crown Gardens Reservoir.
+54,Theta,"Crown Gardens Reservoir (Theta & Ext. 1, 2, 3, 4, 5, 6)",None,None listed,Gravity/reservoir supply from Crown Gardens Reservoir.
+54,Kibler Park,Alan Manor Reservoir; Kibler Park Reservoir,None,None listed,Listed under both Alan Manor Reservoir and Kibler Park Reservoir.
+54,Alan Manor,Alan Manor Reservoir,None,None listed,Fed by Alan Manor Reservoir (which receives bulk supply via Eagles Nest Reservoir).
+55,Chrisville,None (fed via Forest Hill Tower system),Forest Hill Tower,None listed,Listed on JW's Forest Hill Tower zone table.
+55,Haddon,None (fed via Forest Hill Tower system),Forest Hill Tower (Haddon & Ext. 1),None listed,Listed on JW's Forest Hill Tower zone table.
+55,Lindberg Park,None (fed via Forest Hill Tower system),Forest Hill Tower,None listed,Listed on JW's Forest Hill Tower zone table.
+55,Turf Club,None (fed via Forest Hill Tower system),Forest Hill Tower,None listed,Confirmed on JW's Forest Hill Tower zone table.
+55,Robertsham,Crown Gardens Reservoir,Crown Gardens Tower (Robertsham & Ext. 1); Forest Hill Tower (Robertsham),None listed,"Split across Crown Gardens Reservoir, Crown Gardens Tower, and Forest Hill Tower."
+55,Gillview,None (fed via towers / direct feed),Crown Gardens Tower (Gillview); Forest Hill Tower (Gillview & Ext. 1),Winchester Hill Direct Feed (RW1284 - Gillview),"Listed across Crown Gardens Tower, Forest Hill Tower, and Winchester Hill Direct Feed (RW1284)."
+55,West Turffontein,Crown Gardens Reservoir (West Turffontein & Ext.),Forest Hill Tower (West Turffontein & Ext. 2),None listed,Split between Crown Gardens Reservoir and Forest Hill Tower.
+55,Forest Hill,None (fed via Forest Hill Tower system),Forest Hill Tower,None listed,Listed on JW's Forest Hill Tower zone table.
+55,Turffontein,Crown Gardens Reservoir,Forest Hill Tower,None listed,Split between Crown Gardens Reservoir and Forest Hill Tower.
+55,Winchester Hills,"Crown Gardens Reservoir (Ext. 1, Ext. 2, Ext. 3)","Crown Gardens Tower (Ext. 2, Ext. 3, Ext. 4, Ext. 5); Forest Hill Tower (Ext. 3)",Winchester Hill Direct Feed (RW1284 - Winchester Hills Ext. 2),Also spans Ward 54.`;
 
-// Geographically faithful schematic coordinates on a 1000 x 640 canvas
-// (North at top, South at bottom, West on left, East on right)
 export const SUBURB_POSITIONS: Record<
   string,
   { lat: number; lng: number; x: number; y: number; labelAnchor: LabelAnchor }
@@ -94,18 +110,6 @@ export const SUBURB_POSITIONS: Record<
 
 export const INFRASTRUCTURE_ASSETS: InfrastructureAsset[] = [
   {
-    id: 'res-alan-manor',
-    name: 'Alan Manor Reservoir',
-    type: 'reservoir',
-    lat: -26.2817,
-    lng: 27.9932,
-    x: 286,
-    y: 432,
-    labelAnchor: 'right',
-    locationNote:
-      'Johannesburg Water reservoir complex serving Alan Manor, Mondeor, Ridgeway, Winchester Hills, and Kibler Park.',
-  },
-  {
     id: 'res-crown-gardens',
     name: 'Crown Gardens Reservoir',
     type: 'reservoir',
@@ -115,7 +119,19 @@ export const INFRASTRUCTURE_ASSETS: InfrastructureAsset[] = [
     y: 288,
     labelAnchor: 'left',
     locationNote:
-      'Primary Ward 54 & West/Central Ward 55 storage reservoir in the Crown Gardens / Southdale corridor.',
+      'Primary Ward 54 & West/Central Ward 55 JW reservoir in Crown Gardens. Also feeds Crown Gardens Tower upstream.',
+  },
+  {
+    id: 'res-alan-manor',
+    name: 'Alan Manor Reservoir',
+    type: 'reservoir',
+    lat: -26.2817,
+    lng: 27.9932,
+    x: 286,
+    y: 432,
+    labelAnchor: 'right',
+    locationNote:
+      'JW reservoir serving Alan Manor, Mondeor (Ext. 2 & 3), Ridgeway (Ext. 4), and Kibler Park. Receives bulk supply upstream from Eagle Nest Reservoir.',
   },
   {
     id: 'res-eagle-nest',
@@ -123,10 +139,12 @@ export const INFRASTRUCTURE_ASSETS: InfrastructureAsset[] = [
     type: 'reservoir',
     lat: -26.2845,
     lng: 27.9885,
-    x: 214,
+    x: 196,
     y: 422,
     labelAnchor: 'left',
-    locationNote: 'Southern Johannesburg Water storage reservoir feeding Mondeor and Alan Manor.',
+    feedsAssetName: 'Alan Manor Reservoir',
+    locationNote:
+      'Upstream JW reservoir feeding Alan Manor Reservoir. Official Eagle Nest zone table lists Southgate and Mondeor Ext. 4.',
   },
   {
     id: 'res-kibler-park',
@@ -137,7 +155,7 @@ export const INFRASTRUCTURE_ASSETS: InfrastructureAsset[] = [
     x: 368,
     y: 526,
     labelAnchor: 'right',
-    locationNote: 'Local storage reservoir serving Kibler Park in southern Ward 54.',
+    locationNote: 'JW storage reservoir serving Kibler Park in southern Ward 54.',
   },
   {
     id: 'twr-crown-gardens',
@@ -149,7 +167,7 @@ export const INFRASTRUCTURE_ASSETS: InfrastructureAsset[] = [
     y: 306,
     labelAnchor: 'bottom',
     locationNote:
-      'Elevated water tower providing head pressure across Ward 54 plus Robertsham and Gillview in Ward 55.',
+      'Elevated JW water tower fed by Crown Gardens Reservoir, serving Crown Gardens, Mondeor (Ext. 2), Suideroord, Ridgeway, Ormonde, Evans Park, Winchester Hills, Robertsham, and Gillview.',
   },
   {
     id: 'twr-forest-hill',
@@ -161,72 +179,23 @@ export const INFRASTRUCTURE_ASSETS: InfrastructureAsset[] = [
     y: 294,
     labelAnchor: 'top',
     locationNote:
-      'Elevated water tower serving Forest Hill, Turffontein corridor suburbs, Chrisville, Gillview, Robertsham, and Winchester Hills.',
-  },
-  {
-    id: 'pump-eikenhof',
-    name: 'Eikenhof Pump Station',
-    type: 'pump_station',
-    lat: -26.3091,
-    lng: 27.9745,
-    x: 132,
-    y: 544,
-    labelAnchor: 'right',
-    isEdgeOrigin: true,
-    locationNote:
-      'Rand Water bulk pump station south-west of Kibler Park supplying Johannesburg South reservoirs and zones.',
-  },
-  {
-    id: 'pump-zwartkopjes',
-    name: 'Zwartkopjes Pump Station',
-    type: 'pump_station',
-    lat: -26.3533,
-    lng: 28.0597,
-    x: 842,
-    y: 562,
-    labelAnchor: 'left',
-    isEdgeOrigin: true,
-    locationNote:
-      'Rand Water bulk pump station south-east of Ward 55 feeding Johannesburg South infrastructure.',
-  },
-  {
-    id: 'pump-hector-norris',
-    name: 'Hector Norris Pump Station',
-    type: 'pump_station',
-    lat: -26.2324,
-    lng: 28.0516,
-    x: 822,
-    y: 122,
-    labelAnchor: 'bottom',
-    locationNote:
-      'Johannesburg Water pump station near Hector Norris Park serving Forest Hill, Turf Club, and Turffontein.',
+      'Elevated JW water tower serving Forest Hill, Chrisville, Haddon, Lindberg Park, Turf Club, Turffontein, West Turffontein, Robertsham, Gillview, and Winchester Hills (Ext. 3).',
   },
   {
     id: 'feed-winchester-hill',
-    name: 'Winchester Hill Direct Feed',
+    name: 'Winchester Hill Direct Feed (RW1284)',
     type: 'direct_feed',
     lat: -26.2662,
     lng: 28.0145,
-    x: 488,
+    x: 492,
     y: 348,
     labelAnchor: 'top',
-    locationNote: 'Direct bulk feed serving Mondeor, Suideroord, Winchester Hills, and Gillview.',
-  },
-  {
-    id: 'feed-hursthill',
-    name: 'Hursthill Direct Feed',
-    type: 'direct_feed',
-    lat: -26.177,
-    lng: 27.995,
-    x: 344,
-    y: 52,
-    labelAnchor: 'right',
-    isEdgeOrigin: true,
-    locationNote: 'Direct supply feed from the Hursthill system (north) feeding Crown Gardens.',
+    locationNote:
+      'Rand Water direct connection RW1284 serving Winchester Hills (Ext. 2) and Gillview.',
   },
   {
     id: 'feed-aeroton',
-    name: 'Aeroton Direct Feed',
+    name: 'Aeroton Direct (RW1113)',
     type: 'direct_feed',
     lat: -26.2533,
     lng: 27.9747,
@@ -235,20 +204,7 @@ export const INFRASTRUCTURE_ASSETS: InfrastructureAsset[] = [
     labelAnchor: 'bottom',
     isEdgeOrigin: true,
     locationNote:
-      'Direct industrial/bulk supply feed from Aeroton (west) serving Ormonde and Xavier Reef.',
-  },
-  {
-    id: 'feed-rw-abattoir',
-    name: 'RW Abattoir Market Direct Feed',
-    type: 'direct_feed',
-    lat: -26.2298,
-    lng: 28.0799,
-    x: 874,
-    y: 234,
-    labelAnchor: 'left',
-    isEdgeOrigin: true,
-    locationNote:
-      'Rand Water Abattoir / City Deep Fresh Produce Market direct feed (east) serving Booysens, Turf Club, West Turffontein, and Turffontein.',
+      'Rand Water direct connection RW1113 from Aeroton serving Ormonde Ext. 16, 20, 21, 22, 23, 24, and Ormonde View.',
   },
 ];
 
@@ -256,15 +212,86 @@ export const INFRASTRUCTURE_BY_NAME: Record<string, InfrastructureAsset> = Objec
   INFRASTRUCTURE_ASSETS.map((asset) => [asset.name, asset])
 );
 
-function splitCommaList(raw: string | undefined): string[] {
-  if (!raw) return [];
-  return raw
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
+const KNOWN_RESERVOIRS = ['Crown Gardens Reservoir', 'Alan Manor Reservoir', 'Kibler Park Reservoir'];
+const KNOWN_TOWERS = ['Crown Gardens Tower', 'Forest Hill Tower'];
+const KNOWN_DIRECT_FEEDS = [
+  'Winchester Hill Direct Feed (RW1284)',
+  'Aeroton Direct (RW1113)',
+];
+
+function extractDetail(token: string, canonicalName: string): string | undefined {
+  const lowerToken = token.toLowerCase();
+  const lowerName = canonicalName.toLowerCase();
+
+  if (lowerToken.startsWith('listed under ormonde')) {
+    return 'Listed under Ormonde';
+  }
+
+  // Handle "Winchester Hill Direct Feed (RW1284 - Winchester Hills Ext. 2)"
+  // or "Aeroton Direct (RW1113 - Ormonde Ext. ...)"
+  const rwPrefixMatch = /\(RW\d+\s*-\s*([^)]+)\)/i.exec(token);
+  if (rwPrefixMatch) {
+    return rwPrefixMatch[1].trim();
+  }
+
+  const idx = lowerToken.indexOf(lowerName);
+  if (idx === -1) return undefined;
+  const after = token.slice(idx + canonicalName.length).trim();
+  const parenMatch = /^\((.+)\)$/.exec(after);
+  if (parenMatch) {
+    return parenMatch[1].trim();
+  }
+  return undefined;
 }
 
-function mergeUnique(existing: string[], incoming: string[]): string[] {
+function parseFieldLinks(rawCell: string | undefined, knownNames: string[]): SupplyAssetLink[] {
+  const text = (rawCell ?? '').trim();
+  if (!text) return [];
+  if (/^none\b/i.test(text)) return [];
+
+  const tokens = text
+    .split(';')
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const results: SupplyAssetLink[] = [];
+  for (const token of tokens) {
+    if (/^none\b/i.test(token)) continue;
+    const matched = knownNames.find((name) => {
+      if (token.toLowerCase().includes(name.toLowerCase())) return true;
+      // Match base prefix before "(RW...)" for Direct Feeds
+      const base = name.replace(/\s*\(RW\d+\)\s*$/i, '').toLowerCase();
+      return token.toLowerCase().includes(base);
+    });
+    if (matched) {
+      results.push({
+        assetName: matched,
+        detail: extractDetail(token, matched),
+      });
+    }
+  }
+  return results;
+}
+
+function mergeAssetLinks(existing: SupplyAssetLink[], incoming: SupplyAssetLink[]): SupplyAssetLink[] {
+  const byName = new Map<string, SupplyAssetLink>();
+  for (const item of existing) {
+    byName.set(item.assetName, { ...item });
+  }
+  for (const item of incoming) {
+    const prev = byName.get(item.assetName);
+    if (!prev) {
+      byName.set(item.assetName, { ...item });
+    } else if (item.detail && prev.detail && item.detail !== prev.detail) {
+      prev.detail = `${prev.detail}; ${item.detail}`;
+    } else if (item.detail && !prev.detail) {
+      prev.detail = item.detail;
+    }
+  }
+  return Array.from(byName.values());
+}
+
+function mergeUniqueStrings(existing: string[], incoming: string[]): string[] {
   const set = new Set(existing);
   for (const item of incoming) {
     set.add(item);
@@ -293,13 +320,18 @@ export function parseSupplyCsv(csvText: string): SuburbSupplyRecord[] {
       y: 320,
       labelAnchor: 'bottom' as LabelAnchor,
     };
-    const reservoirs = splitCommaList(row.Reservoirs);
-    const towers = splitCommaList(row.Towers);
-    const pumpStations = splitCommaList(row['Pump Stations']);
-    const directFeeds = splitCommaList(row['Direct Feeds']);
-    const noteText = (row.Notes ?? '').trim();
-    const isCrossWardNote = /^Also in Ward (54|55)$/i.test(noteText);
-    const notes = noteText && !isCrossWardNote ? [noteText] : [];
+
+    const reservoirsRaw = (row['JW Reservoirs'] ?? '').trim();
+    const towersRaw = (row['JW Towers'] ?? '').trim();
+    const directFeedsRaw = (row['JW Direct Feeds (RW Connection)'] ?? '').trim();
+    const noteText = (row['Upstream / Bulk Notes'] ?? '').trim();
+
+    const reservoirs = parseFieldLinks(reservoirsRaw, KNOWN_RESERVOIRS);
+    const towers = parseFieldLinks(towersRaw, KNOWN_TOWERS);
+    const directFeeds = parseFieldLinks(directFeedsRaw, KNOWN_DIRECT_FEEDS);
+
+    const isCrossWardOnly = /^Also spans Ward (54|55)\.?$/i.test(noteText);
+    const notes = noteText && !isCrossWardOnly ? [noteText] : [];
 
     const existing = bySuburb.get(suburb);
     if (!existing) {
@@ -314,8 +346,10 @@ export function parseSupplyCsv(csvText: string): SuburbSupplyRecord[] {
         labelAnchor: pos.labelAnchor,
         reservoirs,
         towers,
-        pumpStations,
         directFeeds,
+        reservoirsRaw: reservoirsRaw || 'None listed',
+        towersRaw: towersRaw || 'None',
+        directFeedsRaw: directFeedsRaw || 'None listed',
         notes,
       });
     } else {
@@ -324,11 +358,10 @@ export function parseSupplyCsv(csvText: string): SuburbSupplyRecord[] {
         : ([...existing.wards, wardRaw].sort() as Array<'54' | '55'>);
       existing.wards = wards;
       existing.wardLabel = wards.length > 1 ? `Wards ${wards.join(' & ')}` : `Ward ${wards[0]}`;
-      existing.reservoirs = mergeUnique(existing.reservoirs, reservoirs);
-      existing.towers = mergeUnique(existing.towers, towers);
-      existing.pumpStations = mergeUnique(existing.pumpStations, pumpStations);
-      existing.directFeeds = mergeUnique(existing.directFeeds, directFeeds);
-      existing.notes = mergeUnique(existing.notes, notes);
+      existing.reservoirs = mergeAssetLinks(existing.reservoirs, reservoirs);
+      existing.towers = mergeAssetLinks(existing.towers, towers);
+      existing.directFeeds = mergeAssetLinks(existing.directFeeds, directFeeds);
+      existing.notes = mergeUniqueStrings(existing.notes, notes);
     }
   }
 
@@ -337,9 +370,8 @@ export function parseSupplyCsv(csvText: string): SuburbSupplyRecord[] {
 
 export function getSuburbInfrastructureNames(record: SuburbSupplyRecord): string[] {
   return [
-    ...record.reservoirs,
-    ...record.towers,
-    ...record.pumpStations,
-    ...record.directFeeds,
+    ...record.reservoirs.map((r) => r.assetName),
+    ...record.towers.map((t) => t.assetName),
+    ...record.directFeeds.map((d) => d.assetName),
   ];
 }

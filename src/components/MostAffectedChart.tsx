@@ -74,24 +74,24 @@ export function MostAffectedChart({
                 layout="vertical"
                 margin={{ top: 4, right: 20, left: 4, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8F0" />
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#CBD5E1" />
                 <XAxis
                   type="number"
                   allowDecimals={false}
-                  tick={{ fill: '#637381', fontSize: 12 }}
-                  axisLine={{ stroke: '#CBD5E1' }}
+                  tick={{ fill: '#0F0F14', fontSize: 12, fontWeight: 600 }}
+                  axisLine={{ stroke: '#0F0F14', strokeWidth: 2 }}
                   tickLine={false}
                 />
                 <YAxis
                   type="category"
                   dataKey="suburb"
                   width={126}
-                  tick={{ fill: '#1C252E', fontSize: 12 }}
-                  axisLine={false}
+                  tick={{ fill: '#0F0F14', fontSize: 12, fontWeight: 600 }}
+                  axisLine={{ stroke: '#0F0F14', strokeWidth: 2 }}
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: 'rgba(0, 104, 168, 0.06)' }}
+                  cursor={{ fill: 'rgba(109, 40, 217, 0.08)' }}
                   content={({ active, payload }) => {
                     if (!active || !payload || !payload.length) return null;
                     const item = payload[0].payload as SuburbCount;
@@ -99,14 +99,14 @@ export function MostAffectedChart({
                       <Box
                         sx={{
                           bgcolor: '#FFFFFF',
-                          border: '1px solid #DFE3E8',
+                          border: '2px solid #0F0F14',
                           borderRadius: 2,
                           px: 1.5,
                           py: 1,
-                          boxShadow: '0 8px 16px rgba(145, 158, 171, 0.2)',
+                          boxShadow: '4px 4px 0px #0F0F14',
                         }}
                       >
-                        <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>
+                        <Typography variant="caption" sx={{ fontWeight: 800, display: 'block' }}>
                           {item.suburb}
                         </Typography>
                         <Typography
@@ -124,9 +124,9 @@ export function MostAffectedChart({
                           <Typography
                             variant="caption"
                             sx={{
-                              color: 'primary.main',
+                              color: '#6D28D9',
                               display: 'block',
-                              fontWeight: 600,
+                              fontWeight: 700,
                               fontVariantNumeric: 'tabular-nums',
                             }}
                           >
@@ -146,7 +146,7 @@ export function MostAffectedChart({
                 />
                 <Bar
                   dataKey="count"
-                  radius={[0, 6, 6, 0]}
+                  radius={[0, 4, 4, 0]}
                   maxBarSize={24}
                   style={{ cursor: 'pointer' }}
                   onClick={(entry) => {
@@ -160,10 +160,17 @@ export function MostAffectedChart({
                   {data.map((entry) => {
                     const isSelected = selectedSuburb === entry.suburb;
                     const dimmed = selectedSuburb !== 'all' && !isSelected;
-                    let fill = '#0068A8';
-                    if (isSelected) fill = '#C2410C';
+                    let fill = '#2563EB';
+                    if (isSelected) fill = '#6D28D9';
                     else if (dimmed) fill = '#CBD5E1';
-                    return <Cell key={entry.suburb} fill={fill} />;
+                    return (
+                      <Cell
+                        key={entry.suburb}
+                        fill={fill}
+                        stroke="#0F0F14"
+                        strokeWidth={1.5}
+                      />
+                    );
                   })}
                 </Bar>
               </BarChart>

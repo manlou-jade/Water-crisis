@@ -62,7 +62,7 @@ function MentionColumn({
                       px: 1.5,
                       py: 1,
                       borderRadius: 2,
-                      border: '1px solid rgba(145, 158, 171, 0.18)',
+                      border: '2px solid #0F0F14',
                       bgcolor: '#FFFFFF',
                       overflow: 'hidden',
                       display: 'flex',
@@ -71,10 +71,13 @@ function MentionColumn({
                       gap: 1.5,
                       textAlign: 'left',
                       cursor: interactive ? 'pointer' : 'default',
+                      transition: 'transform 120ms ease, box-shadow 120ms ease',
                       ...(interactive
                         ? {
+                            boxShadow: '2px 2px 0px #0F0F14',
                             '&:hover': {
-                              borderColor: '#0068A8',
+                              transform: 'translate(-1px, -1px)',
+                              boxShadow: '3px 3px 0px #0F0F14',
                             },
                           }
                         : {}),
@@ -88,7 +91,8 @@ function MentionColumn({
                         bottom: 0,
                         left: 0,
                         width: `${pct}%`,
-                        bgcolor: '#E6F2FA',
+                        bgcolor: interactive ? '#EDE9FE' : '#DBEAFE',
+                        borderRight: '1.5px solid #0F0F14',
                       }}
                     />
                     <Box

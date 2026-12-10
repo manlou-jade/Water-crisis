@@ -10,6 +10,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
+import Link from '@mui/material/Link';
 import ListSubheader from '@mui/material/ListSubheader';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
@@ -27,6 +28,7 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import CenterFocusStrongOutlined from '@mui/icons-material/CenterFocusStrongOutlined';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import {
@@ -34,12 +36,14 @@ import {
   getSuburbInfrastructureNames,
   INFRASTRUCTURE_ASSETS,
   INFRASTRUCTURE_BY_NAME,
+  JW_SOURCES,
   parseSupplyCsv,
   SUPPLY_CSV_PUBLIC_PATH,
   type InfrastructureAsset,
   type InfrastructureType,
   type LabelAnchor,
   type SuburbSupplyRecord,
+  type SupplyAssetLink,
 } from '../data/supplyNetworkData';
 import type { WardFilter } from '../types/water';
 
@@ -74,8 +78,8 @@ const INFRA_META: Record<
   }
 > = {
   reservoir: {
-    label: 'Reservoir',
-    pluralLabel: 'Reservoirs',
+    label: 'JW Reservoir',
+    pluralLabel: 'JW Reservoirs',
     shortCode: 'R',
     color: '#FF1E2D',
     iconTextColor: '#FFFFFF',
@@ -84,8 +88,8 @@ const INFRA_META: Record<
     bg: '#FFE4E6',
   },
   tower: {
-    label: 'Tower',
-    pluralLabel: 'Towers',
+    label: 'JW Tower',
+    pluralLabel: 'JW Towers',
     shortCode: 'T',
     color: '#FACC15',
     iconTextColor: '#111827',
@@ -93,19 +97,9 @@ const INFRA_META: Record<
     lineColor: '#EAB308',
     bg: '#FEF9C3',
   },
-  pump_station: {
-    label: 'Pump Station',
-    pluralLabel: 'Pump Stations',
-    shortCode: 'P',
-    color: '#EC4899',
-    iconTextColor: '#FFFFFF',
-    labelColor: '#BE185D',
-    lineColor: '#EC4899',
-    bg: '#FCE7F3',
-  },
   direct_feed: {
-    label: 'Direct Feed',
-    pluralLabel: 'Direct Feeds',
+    label: 'JW Direct Feed',
+    pluralLabel: 'JW Direct Feeds',
     shortCode: 'D',
     color: '#111827',
     iconTextColor: '#FFFFFF',
@@ -157,9 +151,8 @@ function buildCurvedPath(x1: number, y1: number, x2: number, y2: number, index: 
 function shortenAssetLabel(name: string): string {
   return name
     .replace(' Reservoir', ' Res.')
-    .replace(' Pump Station', ' PS')
-    .replace(' Direct Feed', ' Feed')
-    .replace('RW Abattoir Market', 'RW Abattoir');
+    .replace(' Direct Feed (RW1284)', ' (RW1284)')
+    .replace(' Direct (RW1113)', ' (RW1113)');
 }
 
 export function SupplyNetworkMapTab({
@@ -174,7 +167,6 @@ export function SupplyNetworkMapTab({
   const [visibleLayers, setVisibleLayers] = useState<Record<InfrastructureType, boolean>>({
     reservoir: true,
     tower: true,
-    pump_station: true,
     direct_feed: true,
   });
   const [showSupplyLines, setShowSupplyLines] = useState<boolean>(true);
@@ -218,9 +210,22 @@ export function SupplyNetworkMapTab({
     return supplyRecords.filter((rec) => {
       if (wardFilter !== 'all' && !rec.wards.includes(wardFilter)) return false;
       const infraNames = getSuburbInfrastructureNames(rec);
-      if (systemFilter !== 'all' && !infraNames.includes(systemFilter)) return false;
+      if (systemFilter !== 'all') {
+        const assetObj = INFRASTRUCTURE_BY_NAME[systemFilter];
+        const matchesDirect = infraNames.includes(systemFilter);
+        const matchesUpstream =
+          assetObj?.feedsAssetName && infraNames.includes(assetObj.feedsAssetName);
+        if (!matchesDirect && !matchesUpstream) return false;
+      }
       if (q) {
-        const hay = [rec.suburb, rec.wardLabel, ...infraNames, ...rec.notes]
+        const hay = [
+          rec.suburb,
+          rec.wardLabel,
+          rec.reservoirsRaw,
+          rec.towersRaw,
+          rec.directFeedsRaw,
+          ...rec.notes,
+        ]
           .join(' ')
           .toLowerCase();
         if (!hay.includes(q)) return false;
@@ -235,15 +240,15 @@ export function SupplyNetworkMapTab({
   );
 
   const suburbsByAsset = useMemo(() => {
-    const map = new Map<string, SuburbSupplyRecord[]>();
+    const map = new Map<string, Array<{ record: SuburbSupplyRecord; detail?: string }>>();
     for (const asset of INFRASTRUCTURE_ASSETS) {
       map.set(asset.name, []);
     }
     for (const rec of supplyRecords) {
-      for (const name of getSuburbInfrastructureNames(rec)) {
-        const list = map.get(name) ?? [];
-        list.push(rec);
-        map.set(name, list);
+      for (const link of [...rec.reservoirs, ...rec.towers, ...rec.directFeeds]) {
+        const list = map.get(link.assetName) ?? [];
+        list.push({ record: rec, detail: link.detail });
+        map.set(link.assetName, list);
       }
     }
     return map;
@@ -253,14 +258,26 @@ export function SupplyNetworkMapTab({
     const q = searchQuery.trim().toLowerCase();
     return INFRASTRUCTURE_ASSETS.filter((asset) => {
       if (!visibleLayers[asset.type]) return false;
-      if (systemFilter !== 'all' && asset.name !== systemFilter) return false;
-      const servedInWard = (suburbsByAsset.get(asset.name) ?? []).some((rec) =>
-        wardFilter === 'all' ? true : rec.wards.includes(wardFilter)
-      );
+      if (systemFilter !== 'all' && asset.name !== systemFilter) {
+        const selectedSys = INFRASTRUCTURE_BY_NAME[systemFilter];
+        const isUpstreamTarget = selectedSys?.feedsAssetName === asset.name;
+        if (!isUpstreamTarget) return false;
+      }
+      const connectedEntries = suburbsByAsset.get(asset.name) ?? [];
+      const servedInWard =
+        Boolean(asset.feedsAssetName) ||
+        connectedEntries.some(({ record }) =>
+          wardFilter === 'all' ? true : record.wards.includes(wardFilter)
+        );
       if (!servedInWard) return false;
       if (q) {
-        const connectedSuburbs = (suburbsByAsset.get(asset.name) ?? []).map((s) => s.suburb);
-        const hay = [asset.name, INFRA_META[asset.type].label, ...connectedSuburbs]
+        const connectedSuburbs = connectedEntries.map((e) => e.record.suburb);
+        const hay = [
+          asset.name,
+          INFRA_META[asset.type].label,
+          asset.feedsAssetName ?? '',
+          ...connectedSuburbs,
+        ]
           .join(' ')
           .toLowerCase();
         if (!hay.includes(q)) return false;
@@ -321,21 +338,89 @@ export function SupplyNetworkMapTab({
           color: INFRA_META[asset.type].lineColor,
           dashed: asset.type === 'direct_feed',
         });
+
+        // If served by Alan Manor Reservoir, also highlight upstream Eagle Nest Reservoir feed
+        if (name === 'Alan Manor Reservoir' && visibleLayers.reservoir) {
+          const eagleNest = INFRASTRUCTURE_BY_NAME['Eagle Nest Reservoir'];
+          if (eagleNest) {
+            hAssets.add(eagleNest.name);
+            links.push({
+              id: `${eagleNest.id}->${asset.id}`,
+              x1: eagleNest.x,
+              y1: eagleNest.y,
+              x2: asset.x,
+              y2: asset.y,
+              color: INFRA_META.reservoir.lineColor,
+              dashed: true,
+            });
+          }
+        }
+      }
+
+      // If Crown Gardens (fed via Crown Gardens Tower from Crown Gardens Reservoir), show upstream reservoir->tower link
+      if (
+        activeFocusSuburb.suburb === 'Crown Gardens' &&
+        visibleLayers.reservoir &&
+        visibleLayers.tower
+      ) {
+        const cgRes = INFRASTRUCTURE_BY_NAME['Crown Gardens Reservoir'];
+        const cgTwr = INFRASTRUCTURE_BY_NAME['Crown Gardens Tower'];
+        if (cgRes && cgTwr) {
+          hAssets.add(cgRes.name);
+          links.push({
+            id: `${cgRes.id}->${cgTwr.id}`,
+            x1: cgRes.x,
+            y1: cgRes.y,
+            x2: cgTwr.x,
+            y2: cgTwr.y,
+            color: INFRA_META.reservoir.lineColor,
+            dashed: true,
+          });
+        }
       }
     } else if (activeFocusAsset) {
       hAssets.add(activeFocusAsset.name);
-      for (const rec of suburbsByAsset.get(activeFocusAsset.name) ?? []) {
-        if (!filteredSuburbSet.has(rec.suburb)) continue;
-        hSuburbs.add(rec.suburb);
-        links.push({
-          id: `${activeFocusAsset.id}->${rec.suburb}`,
-          x1: activeFocusAsset.x,
-          y1: activeFocusAsset.y,
-          x2: rec.x,
-          y2: rec.y,
-          color: INFRA_META[activeFocusAsset.type].lineColor,
-          dashed: activeFocusAsset.type === 'direct_feed',
-        });
+      if (activeFocusAsset.feedsAssetName) {
+        const downstream = INFRASTRUCTURE_BY_NAME[activeFocusAsset.feedsAssetName];
+        if (downstream && visibleLayers[downstream.type]) {
+          hAssets.add(downstream.name);
+          links.push({
+            id: `${activeFocusAsset.id}->${downstream.id}`,
+            x1: activeFocusAsset.x,
+            y1: activeFocusAsset.y,
+            x2: downstream.x,
+            y2: downstream.y,
+            color: INFRA_META[activeFocusAsset.type].lineColor,
+            dashed: true,
+          });
+          for (const { record } of suburbsByAsset.get(downstream.name) ?? []) {
+            if (!filteredSuburbSet.has(record.suburb)) continue;
+            hSuburbs.add(record.suburb);
+            links.push({
+              id: `${downstream.id}->${record.suburb}`,
+              x1: downstream.x,
+              y1: downstream.y,
+              x2: record.x,
+              y2: record.y,
+              color: INFRA_META[downstream.type].lineColor,
+              dashed: false,
+            });
+          }
+        }
+      } else {
+        for (const { record } of suburbsByAsset.get(activeFocusAsset.name) ?? []) {
+          if (!filteredSuburbSet.has(record.suburb)) continue;
+          hSuburbs.add(record.suburb);
+          links.push({
+            id: `${activeFocusAsset.id}->${record.suburb}`,
+            x1: activeFocusAsset.x,
+            y1: activeFocusAsset.y,
+            x2: record.x,
+            y2: record.y,
+            color: INFRA_META[activeFocusAsset.type].lineColor,
+            dashed: activeFocusAsset.type === 'direct_feed',
+          });
+        }
       }
     }
 
@@ -431,76 +516,101 @@ export function SupplyNetworkMapTab({
     }
   };
 
-  const renderAssetButtons = (names: string[], type: InfrastructureType) => {
+  const renderAssetButtons = (
+    links: SupplyAssetLink[],
+    rawFallback: string,
+    type: InfrastructureType
+  ) => {
     const meta = INFRA_META[type];
-    if (names.length === 0) {
+    if (links.length === 0) {
       return (
-        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-          None recorded in feed sheet
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+          {rawFallback}
         </Typography>
       );
     }
 
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-        {names.map((name) => (
-          <Box
-            key={name}
-            component="button"
-            type="button"
-            onClick={() => handleSelectAsset(name)}
-            sx={{
-              width: '100%',
-              textAlign: 'left',
-              px: 1.5,
-              py: 1,
-              borderRadius: 2,
-              border: '1px solid rgba(145, 158, 171, 0.24)',
-              bgcolor: '#FFFFFF',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 1,
-              transition: 'background-color 150ms ease, border-color 150ms ease',
-              '&:hover': {
-                bgcolor: meta.bg,
-                borderColor: meta.color,
-              },
-            }}
-          >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-              <Box
-                component="span"
+        {links.map((link) => {
+          const servedCount = (suburbsByAsset.get(link.assetName) ?? []).length;
+          return (
+            <Box
+              key={`${link.assetName}-${link.detail ?? ''}`}
+              component="button"
+              type="button"
+              onClick={() => handleSelectAsset(link.assetName)}
+              sx={{
+                width: '100%',
+                textAlign: 'left',
+                px: 1.5,
+                py: 1,
+                borderRadius: 2,
+                border: '2px solid #0F0F14',
+                boxShadow: '2px 2px 0px #0F0F14',
+                bgcolor: '#FFFFFF',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: 1,
+                transition: 'transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease',
+                '&:hover': {
+                  bgcolor: meta.bg,
+                  transform: 'translate(-1px, -1px)',
+                  boxShadow: '3px 3px 0px #0F0F14',
+                },
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>
+                <Box
+                  component="span"
+                  sx={{
+                    width: 22,
+                    height: 22,
+                    mt: 0.15,
+                    borderRadius: 1,
+                    bgcolor: meta.color,
+                    color: meta.iconTextColor,
+                    fontFamily: '"JetBrains Mono", monospace',
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {meta.shortCode}
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                    {link.assetName}
+                  </Typography>
+                  {link.detail && (
+                    <Typography
+                      variant="caption"
+                      sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.35 }}
+                    >
+                      {link.detail}
+                    </Typography>
+                  )}
+                </Box>
+              </Box>
+              <Typography
+                variant="caption"
                 sx={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: 1,
-                  bgcolor: meta.color,
-                  color: meta.iconTextColor,
-                  fontFamily: '"JetBrains Mono", monospace',
-                  fontSize: '0.7rem',
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  color: 'text.secondary',
                   flexShrink: 0,
+                  fontVariantNumeric: 'tabular-nums',
+                  mt: 0.2,
                 }}
               >
-                {meta.shortCode}
-              </Box>
-              <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                {name}
+                {servedCount} suburbs
               </Typography>
             </Box>
-            <Typography
-              variant="caption"
-              sx={{ color: 'text.secondary', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
-            >
-              {(suburbsByAsset.get(name) ?? []).length} suburbs
-            </Typography>
-          </Box>
-        ))}
+          );
+        })}
       </Box>
     );
   };
@@ -509,7 +619,6 @@ export function SupplyNetworkMapTab({
     () => ({
       reservoir: INFRASTRUCTURE_ASSETS.filter((a) => a.type === 'reservoir'),
       tower: INFRASTRUCTURE_ASSETS.filter((a) => a.type === 'tower'),
-      pump_station: INFRASTRUCTURE_ASSETS.filter((a) => a.type === 'pump_station'),
       direct_feed: INFRASTRUCTURE_ASSETS.filter((a) => a.type === 'direct_feed'),
     }),
     []
@@ -534,8 +643,8 @@ export function SupplyNetworkMapTab({
             Wards 54 &amp; 55 Water Supply Schematic Map
           </Typography>
           <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
-            Interactive zone map showing Johannesburg South suburbs and the reservoirs, towers,
-            pump stations, and direct feeds supplying each area.
+            Verified against Johannesburg Water&apos;s official reservoir, tower, and Rand Water
+            direct-feed registers.
           </Typography>
         </Box>
         <Typography
@@ -543,7 +652,7 @@ export function SupplyNetworkMapTab({
           sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
         >
           {filteredSuburbs.length} of {supplyRecords.length} suburbs shown ·{' '}
-          {INFRASTRUCTURE_ASSETS.length} supply systems mapped
+          {INFRASTRUCTURE_ASSETS.length} JW supply assets mapped
         </Typography>
       </Box>
 
@@ -579,7 +688,7 @@ export function SupplyNetworkMapTab({
                 </ToggleButton>
               </ToggleButtonGroup>
 
-              <FormControl size="small" sx={{ minWidth: 220, flex: '1 1 220px', maxWidth: 320 }}>
+              <FormControl size="small" sx={{ minWidth: 230, flex: '1 1 230px', maxWidth: 340 }}>
                 <Select
                   value={systemFilter}
                   onChange={(e) => {
@@ -592,30 +701,24 @@ export function SupplyNetworkMapTab({
                     }
                   }}
                   inputProps={{
-                    'aria-label': 'Filter by reservoir, tower, pump station or direct feed',
+                    'aria-label': 'Filter by reservoir, tower, or direct feed',
                   }}
                   sx={{ minHeight: 38, borderRadius: 2.5, fontSize: '0.875rem', fontWeight: 500 }}
                 >
-                  <MenuItem value="all">All supply systems &amp; feeds</MenuItem>
-                  <ListSubheader>Reservoirs</ListSubheader>
+                  <MenuItem value="all">All JW supply systems &amp; feeds</MenuItem>
+                  <ListSubheader>JW Reservoirs</ListSubheader>
                   {assetsByType.reservoir.map((a) => (
                     <MenuItem key={a.id} value={a.name}>
                       {a.name}
                     </MenuItem>
                   ))}
-                  <ListSubheader>Towers</ListSubheader>
+                  <ListSubheader>JW Towers</ListSubheader>
                   {assetsByType.tower.map((a) => (
                     <MenuItem key={a.id} value={a.name}>
                       {a.name}
                     </MenuItem>
                   ))}
-                  <ListSubheader>Pump Stations</ListSubheader>
-                  {assetsByType.pump_station.map((a) => (
-                    <MenuItem key={a.id} value={a.name}>
-                      {a.name}
-                    </MenuItem>
-                  ))}
-                  <ListSubheader>Direct Feeds</ListSubheader>
+                  <ListSubheader>JW Direct Feeds (RW Connection)</ListSubheader>
                   {assetsByType.direct_feed.map((a) => (
                     <MenuItem key={a.id} value={a.name}>
                       {a.name}
@@ -626,10 +729,10 @@ export function SupplyNetworkMapTab({
 
               <TextField
                 size="small"
-                placeholder="Search suburb or supply asset..."
+                placeholder="Search suburb, extension, or system..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                sx={{ flex: '1 1 220px', maxWidth: 300 }}
+                sx={{ flex: '1 1 220px', maxWidth: 320 }}
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -664,8 +767,6 @@ export function SupplyNetworkMapTab({
                 }}
                 sx={{
                   minHeight: 38,
-                  borderColor: 'rgba(145, 158, 171, 0.32)',
-                  color: 'text.primary',
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -686,31 +787,29 @@ export function SupplyNetworkMapTab({
               <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>
                 Map layers:
               </Typography>
-              {(['reservoir', 'tower', 'pump_station', 'direct_feed'] as InfrastructureType[]).map(
-                (type) => (
-                  <FormControlLabel
-                    key={type}
-                    control={
-                      <Checkbox
-                        size="small"
-                        checked={visibleLayers[type]}
-                        onChange={(e) =>
-                          setVisibleLayers((prev) => ({ ...prev, [type]: e.target.checked }))
-                        }
-                      />
-                    }
-                    label={`${INFRA_META[type].shortCode} · ${INFRA_META[type].pluralLabel}`}
-                    sx={{
-                      m: 0,
-                      '& .MuiFormControlLabel-label': {
-                        fontSize: '0.8125rem',
-                        fontWeight: 500,
-                        color: 'text.primary',
-                      },
-                    }}
-                  />
-                )
-              )}
+              {(['reservoir', 'tower', 'direct_feed'] as InfrastructureType[]).map((type) => (
+                <FormControlLabel
+                  key={type}
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={visibleLayers[type]}
+                      onChange={(e) =>
+                        setVisibleLayers((prev) => ({ ...prev, [type]: e.target.checked }))
+                      }
+                    />
+                  }
+                  label={`${INFRA_META[type].shortCode} · ${INFRA_META[type].pluralLabel}`}
+                  sx={{
+                    m: 0,
+                    '& .MuiFormControlLabel-label': {
+                      fontSize: '0.8125rem',
+                      fontWeight: 500,
+                      color: 'text.primary',
+                    },
+                  }}
+                />
+              ))}
               <FormControlLabel
                 control={
                   <Checkbox
@@ -758,9 +857,9 @@ export function SupplyNetworkMapTab({
                   display: 'flex',
                   flexDirection: 'column',
                   bgcolor: '#FFFFFF',
-                  border: '1px solid rgba(145, 158, 171, 0.3)',
+                  border: '2px solid #0F0F14',
                   borderRadius: 2,
-                  boxShadow: '0 4px 12px rgba(28, 37, 46, 0.08)',
+                  boxShadow: '3px 3px 0px #0F0F14',
                   overflow: 'hidden',
                 }}
               >
@@ -795,27 +894,33 @@ export function SupplyNetworkMapTab({
                   px: 1.5,
                   py: 0.75,
                   borderRadius: 2,
-                  bgcolor: 'rgba(255, 255, 255, 0.94)',
-                  border: '1px solid rgba(145, 158, 171, 0.25)',
+                  bgcolor: '#FFFFFF',
+                  border: '2px solid #0F0F14',
+                  boxShadow: '3px 3px 0px #0F0F14',
                   pointerEvents: 'none',
                 }}
               >
                 {hoverTarget ? (
                   hoverTarget.kind === 'suburb' ? (
                     <Box>
-                      <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.primary', display: 'block' }}>
+                      <Typography
+                        variant="caption"
+                        sx={{ fontWeight: 700, color: 'text.primary', display: 'block' }}
+                      >
                         {hoverTarget.record.suburb} · {hoverTarget.record.wardLabel}
                       </Typography>
                       <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
                         {hoverTarget.record.reservoirs.length} res ·{' '}
                         {hoverTarget.record.towers.length} tower ·{' '}
-                        {hoverTarget.record.pumpStations.length} pump ·{' '}
                         {hoverTarget.record.directFeeds.length} direct feed
                       </Typography>
                     </Box>
                   ) : (
                     <Box>
-                      <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.primary', display: 'block' }}>
+                      <Typography
+                        variant="caption"
+                        sx={{ fontWeight: 700, color: 'text.primary', display: 'block' }}
+                      >
                         {hoverTarget.asset.name}
                       </Typography>
                       <Typography
@@ -826,8 +931,10 @@ export function SupplyNetworkMapTab({
                           fontSize: '0.7rem',
                         }}
                       >
-                        {INFRA_META[hoverTarget.asset.type].label} · Feeds{' '}
-                        {(suburbsByAsset.get(hoverTarget.asset.name) ?? []).length} suburbs
+                        {INFRA_META[hoverTarget.asset.type].label}
+                        {hoverTarget.asset.feedsAssetName
+                          ? ` · Feeds ${hoverTarget.asset.feedsAssetName} upstream`
+                          : ` · Feeds ${(suburbsByAsset.get(hoverTarget.asset.name) ?? []).length} suburbs`}
                       </Typography>
                     </Box>
                   )
@@ -897,7 +1004,6 @@ export function SupplyNetworkMapTab({
                   />
 
                   {/* Subtle Road Corridors for Geographic Orientation */}
-                  {/* M1 / Uncle Charlie Corridor */}
                   <path
                     d="M 472 25 C 466 130, 448 220, 412 295 C 365 385, 275 450, 175 560"
                     fill="none"
@@ -905,7 +1011,6 @@ export function SupplyNetworkMapTab({
                     strokeWidth="4"
                     strokeLinecap="round"
                   />
-                  {/* N12 Southern Bypass */}
                   <path
                     d="M 85 322 C 250 326, 435 344, 620 412 C 745 455, 845 485, 935 505"
                     fill="none"
@@ -913,7 +1018,6 @@ export function SupplyNetworkMapTab({
                     strokeWidth="3.5"
                     strokeLinecap="round"
                   />
-                  {/* Kliprivier Drive / Turffontein Arterial */}
                   <path
                     d="M 622 60 C 618 175, 598 305, 565 435 C 542 520, 520 575, 498 625"
                     fill="none"
@@ -922,7 +1026,6 @@ export function SupplyNetworkMapTab({
                     strokeLinecap="round"
                   />
 
-                  {/* Subtle Road & Ward Zone Labels */}
                   <text
                     x="198"
                     y="128"
@@ -1046,7 +1149,7 @@ export function SupplyNetworkMapTab({
                     );
                   })}
 
-                  {/* Infrastructure Nodes (Reservoirs, Towers, Pump Stations, Direct Feeds) */}
+                  {/* Infrastructure Nodes (Reservoirs, Towers, Direct Feeds) */}
                   {filteredAssets.map((asset) => {
                     const meta = INFRA_META[asset.type];
                     const isSelected =
@@ -1098,20 +1201,6 @@ export function SupplyNetworkMapTab({
                         {asset.type === 'tower' && (
                           <circle
                             r={radius}
-                            fill={meta.color}
-                            stroke="#FFFFFF"
-                            strokeWidth={2}
-                          />
-                        )}
-
-                        {asset.type === 'pump_station' && (
-                          <rect
-                            x={-radius + 1}
-                            y={-radius + 1}
-                            width={(radius - 1) * 2}
-                            height={(radius - 1) * 2}
-                            rx={3}
-                            transform="rotate(45)"
                             fill={meta.color}
                             stroke="#FFFFFF"
                             strokeWidth={2}
@@ -1219,32 +1308,30 @@ export function SupplyNetworkMapTab({
                 ·
               </Typography>
 
-              {(['reservoir', 'tower', 'pump_station', 'direct_feed'] as InfrastructureType[]).map(
-                (type) => (
-                  <Box key={type} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Box
-                      sx={{
-                        width: 16,
-                        height: 16,
-                        borderRadius: type === 'tower' ? '50%' : '4px',
-                        bgcolor: INFRA_META[type].color,
-                        color: INFRA_META[type].iconTextColor,
-                        fontFamily: '"JetBrains Mono", monospace',
-                        fontSize: '0.625rem',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {INFRA_META[type].shortCode}
-                    </Box>
-                    <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500 }}>
-                      {INFRA_META[type].label}
-                    </Typography>
+              {(['reservoir', 'tower', 'direct_feed'] as InfrastructureType[]).map((type) => (
+                <Box key={type} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                  <Box
+                    sx={{
+                      width: 16,
+                      height: 16,
+                      borderRadius: type === 'tower' ? '50%' : '4px',
+                      bgcolor: INFRA_META[type].color,
+                      color: INFRA_META[type].iconTextColor,
+                      fontFamily: '"JetBrains Mono", monospace',
+                      fontSize: '0.625rem',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {INFRA_META[type].shortCode}
                   </Box>
-                )
-              )}
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+                    {INFRA_META[type].label}
+                  </Typography>
+                </Box>
+              ))}
             </Box>
           </Card>
         </Grid>
@@ -1301,7 +1388,7 @@ export function SupplyNetworkMapTab({
                       sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}
                     >
                       {selectedSuburbRecord.wardLabel} ·{' '}
-                      {getSuburbInfrastructureNames(selectedSuburbRecord).length} linked supply{' '}
+                      {getSuburbInfrastructureNames(selectedSuburbRecord).length} linked JW supply{' '}
                       {getSuburbInfrastructureNames(selectedSuburbRecord).length === 1
                         ? 'system'
                         : 'systems'}
@@ -1314,12 +1401,13 @@ export function SupplyNetworkMapTab({
                         px: 1.5,
                         py: 1,
                         borderRadius: 2,
-                        bgcolor: '#FFF5CC',
-                        border: '1px solid #F2D379',
+                        bgcolor: '#DBEAFE',
+                        border: '2px solid #0F0F14',
+                        boxShadow: '2px 2px 0px #0F0F14',
                       }}
                     >
-                      <Typography variant="caption" sx={{ color: '#7A4F01', fontWeight: 600 }}>
-                        Note: {selectedSuburbRecord.notes.join(' · ')}
+                      <Typography variant="caption" sx={{ color: '#0F0F14', fontWeight: 700 }}>
+                        Upstream / Bulk Note: {selectedSuburbRecord.notes.join(' · ')}
                       </Typography>
                     </Box>
                   )}
@@ -1336,9 +1424,13 @@ export function SupplyNetworkMapTab({
                         mb: 0.75,
                       }}
                     >
-                      Reservoirs ({selectedSuburbRecord.reservoirs.length})
+                      JW Reservoirs ({selectedSuburbRecord.reservoirs.length})
                     </Typography>
-                    {renderAssetButtons(selectedSuburbRecord.reservoirs, 'reservoir')}
+                    {renderAssetButtons(
+                      selectedSuburbRecord.reservoirs,
+                      selectedSuburbRecord.reservoirsRaw,
+                      'reservoir'
+                    )}
                   </Box>
 
                   <Box>
@@ -1351,9 +1443,13 @@ export function SupplyNetworkMapTab({
                         mb: 0.75,
                       }}
                     >
-                      Towers ({selectedSuburbRecord.towers.length})
+                      JW Towers ({selectedSuburbRecord.towers.length})
                     </Typography>
-                    {renderAssetButtons(selectedSuburbRecord.towers, 'tower')}
+                    {renderAssetButtons(
+                      selectedSuburbRecord.towers,
+                      selectedSuburbRecord.towersRaw,
+                      'tower'
+                    )}
                   </Box>
 
                   <Box>
@@ -1366,24 +1462,13 @@ export function SupplyNetworkMapTab({
                         mb: 0.75,
                       }}
                     >
-                      Pump Stations ({selectedSuburbRecord.pumpStations.length})
+                      JW Direct Feeds — RW Connection ({selectedSuburbRecord.directFeeds.length})
                     </Typography>
-                    {renderAssetButtons(selectedSuburbRecord.pumpStations, 'pump_station')}
-                  </Box>
-
-                  <Box>
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        fontWeight: 700,
-                        color: 'text.secondary',
-                        display: 'block',
-                        mb: 0.75,
-                      }}
-                    >
-                      Direct Feeds ({selectedSuburbRecord.directFeeds.length})
-                    </Typography>
-                    {renderAssetButtons(selectedSuburbRecord.directFeeds, 'direct_feed')}
+                    {renderAssetButtons(
+                      selectedSuburbRecord.directFeeds,
+                      selectedSuburbRecord.directFeedsRaw,
+                      'direct_feed'
+                    )}
                   </Box>
                 </Box>
               ) : selectedAssetRecord ? (
@@ -1449,58 +1534,115 @@ export function SupplyNetworkMapTab({
 
                   <Divider />
 
-                  <Box>
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        fontWeight: 700,
-                        color: 'text.secondary',
-                        display: 'block',
-                        mb: 1,
-                      }}
-                    >
-                      Suburbs fed by this system (
-                      {(suburbsByAsset.get(selectedAssetRecord.name) ?? []).length})
-                    </Typography>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                      {(suburbsByAsset.get(selectedAssetRecord.name) ?? []).map((rec) => (
-                        <Box
-                          key={rec.suburb}
-                          component="button"
-                          type="button"
-                          onClick={() => handleSelectSuburb(rec.suburb)}
-                          sx={{
-                            width: '100%',
-                            textAlign: 'left',
-                            px: 1.5,
-                            py: 1,
-                            borderRadius: 2,
-                            border: '1px solid rgba(145, 158, 171, 0.22)',
-                            bgcolor: '#FFFFFF',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 1,
-                            '&:hover': {
-                              bgcolor: '#F4F6F8',
-                              borderColor: '#0068A8',
-                            },
-                          }}
-                        >
-                          <Typography
-                            variant="body2"
-                            sx={{ fontWeight: 600, color: 'text.primary' }}
-                          >
-                            {rec.suburb}
-                          </Typography>
-                          <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>
-                            {rec.wardLabel}
-                          </Typography>
-                        </Box>
-                      ))}
+                  {selectedAssetRecord.feedsAssetName ? (
+                    <Box>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          fontWeight: 700,
+                          color: 'text.secondary',
+                          display: 'block',
+                          mb: 1,
+                        }}
+                      >
+                        Upstream Bulk Supply
+                      </Typography>
+                      <Box
+                        component="button"
+                        type="button"
+                        onClick={() => handleSelectAsset(selectedAssetRecord.feedsAssetName!)}
+                        sx={{
+                          width: '100%',
+                          textAlign: 'left',
+                          px: 1.5,
+                          py: 1.25,
+                          borderRadius: 2,
+                          border: '2px solid #0F0F14',
+                          boxShadow: '2px 2px 0px #0F0F14',
+                          bgcolor: '#FFFFFF',
+                          cursor: 'pointer',
+                          '&:hover': {
+                            bgcolor: '#FFE4E6',
+                          },
+                        }}
+                      >
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                          Feeds {selectedAssetRecord.feedsAssetName}
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                          Click to view suburbs supplied by {selectedAssetRecord.feedsAssetName}
+                        </Typography>
+                      </Box>
                     </Box>
-                  </Box>
+                  ) : (
+                    <Box>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          fontWeight: 700,
+                          color: 'text.secondary',
+                          display: 'block',
+                          mb: 1,
+                        }}
+                      >
+                        Suburbs fed by this system (
+                        {(suburbsByAsset.get(selectedAssetRecord.name) ?? []).length})
+                      </Typography>
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                        {(suburbsByAsset.get(selectedAssetRecord.name) ?? []).map(
+                          ({ record, detail }) => (
+                            <Box
+                              key={`${record.suburb}-${detail ?? ''}`}
+                              component="button"
+                              type="button"
+                              onClick={() => handleSelectSuburb(record.suburb)}
+                              sx={{
+                                width: '100%',
+                                textAlign: 'left',
+                                px: 1.5,
+                                py: 1,
+                                borderRadius: 2,
+                                border: '2px solid #0F0F14',
+                                boxShadow: '2px 2px 0px #0F0F14',
+                                bgcolor: '#FFFFFF',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                justifyContent: 'space-between',
+                                gap: 1,
+                                '&:hover': {
+                                  bgcolor: '#EDE9FE',
+                                },
+                              }}
+                            >
+                              <Box sx={{ minWidth: 0 }}>
+                                <Typography
+                                  variant="body2"
+                                  sx={{ fontWeight: 600, color: 'text.primary' }}
+                                >
+                                  {record.suburb}
+                                </Typography>
+                                {detail && (
+                                  <Typography
+                                    variant="caption"
+                                    sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.35 }}
+                                  >
+                                    {detail}
+                                  </Typography>
+                                )}
+                              </Box>
+                              <Typography
+                                variant="caption"
+                                sx={{ color: 'text.secondary', flexShrink: 0, mt: 0.2 }}
+                              >
+                                {record.wardLabel}
+                              </Typography>
+                            </Box>
+                          )
+                        )}
+                      </Box>
+                    </Box>
+                  )}
                 </Box>
               ) : (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -1512,8 +1654,8 @@ export function SupplyNetworkMapTab({
                       variant="caption"
                       sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}
                     >
-                      Select a suburb or infrastructure asset to trace its feeding connections on
-                      the map.
+                      Select a suburb or JW infrastructure asset to trace its feeding connections and
+                      extension coverage.
                     </Typography>
                   </Box>
 
@@ -1558,7 +1700,8 @@ export function SupplyNetworkMapTab({
                                 px: 1.5,
                                 py: 1,
                                 borderRadius: 2,
-                                border: '1px solid rgba(145, 158, 171, 0.2)',
+                                border: '2px solid #0F0F14',
+                                boxShadow: '2px 2px 0px #0F0F14',
                                 bgcolor: '#FFFFFF',
                                 cursor: 'pointer',
                                 display: 'flex',
@@ -1566,15 +1709,14 @@ export function SupplyNetworkMapTab({
                                 justifyContent: 'space-between',
                                 gap: 1,
                                 '&:hover': {
-                                  bgcolor: '#E6F2FA',
-                                  borderColor: '#0068A8',
+                                  bgcolor: '#DBEAFE',
                                 },
                               }}
                             >
                               <Box sx={{ minWidth: 0 }}>
                                 <Typography
                                   variant="body2"
-                                  sx={{ fontWeight: 600, color: 'text.primary' }}
+                                  sx={{ fontWeight: 700, color: 'text.primary' }}
                                 >
                                   {rec.suburb}
                                 </Typography>
@@ -1619,7 +1761,8 @@ export function SupplyNetworkMapTab({
                                 px: 1.5,
                                 py: 1,
                                 borderRadius: 2,
-                                border: '1px solid rgba(145, 158, 171, 0.2)',
+                                border: '2px solid #0F0F14',
+                                boxShadow: '2px 2px 0px #0F0F14',
                                 bgcolor: '#FFFFFF',
                                 cursor: 'pointer',
                                 display: 'flex',
@@ -1628,7 +1771,6 @@ export function SupplyNetworkMapTab({
                                 gap: 1,
                                 '&:hover': {
                                   bgcolor: meta.bg,
-                                  borderColor: meta.color,
                                 },
                               }}
                             >
@@ -1674,7 +1816,7 @@ export function SupplyNetworkMapTab({
                                   flexShrink: 0,
                                 }}
                               >
-                                {served} suburbs
+                                {asset.feedsAssetName ? 'Upstream' : `${served} suburbs`}
                               </Typography>
                             </Box>
                           );
@@ -1704,11 +1846,11 @@ export function SupplyNetworkMapTab({
         >
           <Box>
             <Typography variant="h6" sx={{ color: 'text.primary' }}>
-              Suburb-by-Suburb Water Supply Matrix
+              Suburb-by-Suburb JW Water Supply Matrix
             </Typography>
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-              Click any row to highlight and trace that suburb&apos;s feeding reservoirs, towers,
-              pump stations, and direct feeds on the map.
+              Click any row to highlight that suburb&apos;s feeding reservoirs, towers, and Rand
+              Water direct feeds on the map.
             </Typography>
           </Box>
           {selection && (
@@ -1726,19 +1868,18 @@ export function SupplyNetworkMapTab({
         <TableContainer>
           <Table size="small" aria-label="Suburb water supply matrix">
             <TableHead>
-              <TableRow sx={{ bgcolor: '#F9FAFB' }}>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Suburb</TableCell>
-                <TableCell sx={{ fontWeight: 700 }}>Reservoirs</TableCell>
-                <TableCell sx={{ fontWeight: 700 }}>Towers</TableCell>
-                <TableCell sx={{ fontWeight: 700 }}>Pump Stations</TableCell>
-                <TableCell sx={{ fontWeight: 700 }}>Direct Feeds</TableCell>
-                <TableCell sx={{ fontWeight: 700 }}>Notes</TableCell>
+              <TableRow sx={{ bgcolor: '#EDE9FE' }}>
+                <TableCell sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>Suburb</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>JW Reservoirs</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>JW Towers</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>JW Direct Feeds (RW Connection)</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>Upstream / Bulk Notes</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {filteredSuburbs.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
+                  <TableCell colSpan={5} align="center" sx={{ py: 4, color: 'text.secondary' }}>
                     No suburbs match your current ward or supply system filters.
                   </TableCell>
                 </TableRow>
@@ -1755,32 +1896,29 @@ export function SupplyNetworkMapTab({
                       sx={{
                         cursor: 'pointer',
                         '&.Mui-selected': {
-                          bgcolor: '#E6F2FA',
-                          '&:hover': { bgcolor: '#D7EBF8' },
+                          bgcolor: '#DBEAFE',
+                          '&:hover': { bgcolor: '#BFDBFE' },
                         },
                       }}
                     >
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                      <TableCell sx={{ whiteSpace: 'nowrap', verticalAlign: 'top' }}>
+                        <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
                           {rec.suburb}
                         </Typography>
                         <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                           {rec.wardLabel}
                         </Typography>
                       </TableCell>
-                      <TableCell sx={{ fontSize: '0.8125rem', color: 'text.primary' }}>
-                        {rec.reservoirs.length > 0 ? rec.reservoirs.join(', ') : '—'}
+                      <TableCell sx={{ fontSize: '0.8125rem', color: 'text.primary', verticalAlign: 'top' }}>
+                        {rec.reservoirsRaw}
                       </TableCell>
-                      <TableCell sx={{ fontSize: '0.8125rem', color: 'text.primary' }}>
-                        {rec.towers.length > 0 ? rec.towers.join(', ') : '—'}
+                      <TableCell sx={{ fontSize: '0.8125rem', color: 'text.primary', verticalAlign: 'top' }}>
+                        {rec.towersRaw}
                       </TableCell>
-                      <TableCell sx={{ fontSize: '0.8125rem', color: 'text.primary' }}>
-                        {rec.pumpStations.length > 0 ? rec.pumpStations.join(', ') : '—'}
+                      <TableCell sx={{ fontSize: '0.8125rem', color: 'text.primary', verticalAlign: 'top' }}>
+                        {rec.directFeedsRaw}
                       </TableCell>
-                      <TableCell sx={{ fontSize: '0.8125rem', color: 'text.primary' }}>
-                        {rec.directFeeds.length > 0 ? rec.directFeeds.join(', ') : '—'}
-                      </TableCell>
-                      <TableCell sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
+                      <TableCell sx={{ fontSize: '0.8125rem', color: 'text.secondary', verticalAlign: 'top' }}>
                         {rec.notes.length > 0 ? rec.notes.join(' · ') : '—'}
                       </TableCell>
                     </TableRow>
@@ -1790,6 +1928,42 @@ export function SupplyNetworkMapTab({
             </TableBody>
           </Table>
         </TableContainer>
+        <Divider />
+        <Box
+          sx={{
+            px: { xs: 2, sm: 3 },
+            py: 1.75,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 2,
+            bgcolor: '#F5F4F8',
+          }}
+        >
+          <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>
+            Official data sources:
+          </Typography>
+          {JW_SOURCES.map((src) => (
+            <Link
+              key={src.url}
+              href={src.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              underline="hover"
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.5,
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                color: 'primary.main',
+              }}
+            >
+              <span>{src.label}</span>
+              <OpenInNewRounded sx={{ fontSize: 13 }} aria-hidden="true" />
+            </Link>
+          ))}
+        </Box>
       </Card>
     </Box>
   );

@@ -11,6 +11,13 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background-color: #F5F4F8;
+    color: #0F0F14;
+  }
+
+  ::selection {
+    background-color: #FFD600;
+    color: #0F0F14;
   }
 
   h1, h2, h3, .font-display {

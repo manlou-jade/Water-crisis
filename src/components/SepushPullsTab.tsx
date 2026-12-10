@@ -66,15 +66,15 @@ function getStatusCategory(status: string): 'Success' | 'Partial' | 'Failed' | '
 function getStatusPalette(status: string) {
   const category = getStatusCategory(status);
   if (category === 'Success') {
-    return { color: '#007867', bg: '#E6F4F1', border: '#B2DFD7' };
+    return { color: '#0F0F14', bg: '#BBF7D0', border: '#0F0F14' };
   }
   if (category === 'Partial') {
-    return { color: '#B76E00', bg: '#FFF5CC', border: '#F2D379' };
+    return { color: '#0F0F14', bg: '#FFD600', border: '#0F0F14' };
   }
   if (category === 'Failed') {
-    return { color: '#B71D18', bg: '#FFE9D5', border: '#F9B889' };
+    return { color: '#FFFFFF', bg: '#DC2626', border: '#0F0F14' };
   }
-  return { color: '#637381', bg: '#F4F6F8', border: '#DFE3E8' };
+  return { color: '#0F0F14', bg: '#F5F4F8', border: '#0F0F14' };
 }
 
 function parsePullsCsv(csvText: string): SepushPullRow[] {
@@ -226,9 +226,11 @@ function StatCard({
             sx={{
               width: 44,
               height: 44,
-              borderRadius: 3,
+              borderRadius: 2,
               bgcolor: iconBg,
               color: iconColor,
+              border: '2px solid #0F0F14',
+              boxShadow: '2px 2px 0px #0F0F14',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -241,7 +243,7 @@ function StatCard({
 
         <Typography
           variant="caption"
-          sx={{ mt: 1.5, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
+          sx={{ mt: 1.5, color: 'text.secondary', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
         >
           {subtitle}
         </Typography>
@@ -261,11 +263,12 @@ function StatusPill({ status }: { status: string }) {
         px: 1.25,
         py: 0.35,
         borderRadius: 1.5,
-        border: `1px solid ${palette.border}`,
+        border: `1.5px solid ${palette.border}`,
+        boxShadow: '2px 2px 0px #0F0F14',
         bgcolor: palette.bg,
         color: palette.color,
         fontSize: '0.75rem',
-        fontWeight: 600,
+        fontWeight: 700,
         whiteSpace: 'nowrap',
       }}
     >
@@ -604,8 +607,8 @@ export function SepushPullsTab({
               value={summary.latestDateText}
               subtitle={`${summary.latestStatus} · command: ${summary.latest?.command ?? '—'}`}
               Icon={ScheduleRounded}
-              iconBg="#E6F2FA"
-              iconColor="#0068A8"
+              iconBg="#DBEAFE"
+              iconColor="#2563EB"
             />
           </Grid>
 
@@ -615,8 +618,8 @@ export function SepushPullsTab({
               value={summary.latestDataPulledText}
               subtitle={`${summary.latestSuburbsText} · ${summary.total} total pulls`}
               Icon={CloudSyncOutlined}
-              iconBg="#E6F4F1"
-              iconColor="#007867"
+              iconBg="#EDE9FE"
+              iconColor="#6D28D9"
             />
           </Grid>
 
@@ -630,8 +633,8 @@ export function SepushPullsTab({
                   : 'From latest SePush response'
               }
               Icon={KeyRounded}
-              iconBg={summary.hasTokenIssue ? '#FFE9D5' : '#FFF5CC'}
-              iconColor={summary.hasTokenIssue ? '#C2410C' : '#B76E00'}
+              iconBg={summary.hasTokenIssue ? '#FEE2E2' : '#FFD600'}
+              iconColor={summary.hasTokenIssue ? '#DC2626' : '#0F0F14'}
             />
           </Grid>
 
@@ -645,8 +648,8 @@ export function SepushPullsTab({
                   : 'No pulls recorded'
               }
               Icon={summary.attentionCount > 0 ? WarningAmberRounded : CheckCircleOutlineRounded}
-              iconBg={summary.attentionCount > 0 ? '#FFE9D5' : '#E6F4F1'}
-              iconColor={summary.attentionCount > 0 ? '#C2410C' : '#007867'}
+              iconBg={summary.attentionCount > 0 ? '#FEE2E2' : '#BBF7D0'}
+              iconColor={summary.attentionCount > 0 ? '#DC2626' : '#0F0F14'}
             />
           </Grid>
         </Grid>
@@ -715,11 +718,12 @@ export function SepushPullsTab({
                 py: 5,
                 px: 2,
                 borderRadius: 2,
-                bgcolor: '#F4F6F8',
+                border: '2px dashed #0F0F14',
+                bgcolor: '#F5F4F8',
                 textAlign: 'center',
               }}
             >
-              <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 500 }}>
+              <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 600 }}>
                 {rows.length === 0
                   ? 'No SePush pulls recorded yet.'
                   : 'No pulls match the selected status filter.'}
@@ -730,12 +734,12 @@ export function SepushPullsTab({
               sx={{
                 overflowX: 'auto',
                 borderRadius: 2,
-                border: '1px solid rgba(145, 158, 171, 0.2)',
+                border: '2px solid #0F0F14',
               }}
             >
               <Table size="small" aria-label="SePush pull history table" sx={{ minWidth: 820 }}>
                 <TableHead>
-                  <TableRow sx={{ bgcolor: '#F4F6F8' }}>
+                  <TableRow sx={{ bgcolor: '#EDE9FE' }}>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
                       Pull Date &amp; Time (SAST)
                     </TableCell>

@@ -63,16 +63,16 @@ function StatCard({
           }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 700 }}>
               {title}
             </Typography>
             <Typography
               variant="h4"
               sx={{
                 mt: 1,
-                fontWeight: 700,
+                fontWeight: 800,
                 fontVariantNumeric: 'tabular-nums',
-                color: 'text.primary',
+                color: '#0F0F14',
                 fontSize: { xs: '1.625rem', sm: '2rem' },
               }}
             >
@@ -83,9 +83,11 @@ function StatCard({
             sx={{
               width: 44,
               height: 44,
-              borderRadius: 3,
+              borderRadius: 2,
               bgcolor: iconBg,
               color: iconColor,
+              border: '2px solid #0F0F14',
+              boxShadow: '2px 2px 0px #0F0F14',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -107,7 +109,7 @@ function StatCard({
         >
           <Typography
             variant="caption"
-            sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
+            sx={{ color: 'text.secondary', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
           >
             {subtitle}
           </Typography>
@@ -141,8 +143,8 @@ export function SummaryCards({
                 : `${stats.supplyNotesCount} water-supply related`
             }
             Icon={WaterDropOutlined}
-            iconBg="#E6F2FA"
-            iconColor="#0068A8"
+            iconBg="#DBEAFE"
+            iconColor="#2563EB"
           />
         </Grid>
 
@@ -156,8 +158,8 @@ export function SummaryCards({
                 : 'At least 1 report in period'
             }
             Icon={LocationCityOutlined}
-            iconBg="#E6F4F1"
-            iconColor="#007867"
+            iconBg="#EDE9FE"
+            iconColor="#6D28D9"
           />
         </Grid>
 
@@ -167,15 +169,16 @@ export function SummaryCards({
             value={attentionCount}
             subtitle="Latest suburb status"
             Icon={ReportProblemOutlined}
-            iconBg={attentionCount > 0 ? '#FFE9D5' : '#E6F4F1'}
-            iconColor={attentionCount > 0 ? '#C2410C' : '#007867'}
+            iconBg={attentionCount > 0 ? '#FEE2E2' : '#DCFCE7'}
+            iconColor={attentionCount > 0 ? '#DC2626' : '#15803D'}
             action={
               statuses.length > 0 ? (
                 <Button
                   size="small"
+                  variant="outlined"
                   onClick={() => setShowStatusList((v) => !v)}
                   endIcon={showStatusList ? <ExpandLessRounded /> : <ExpandMoreRounded />}
-                  sx={{ minHeight: 32, px: 1, fontSize: '0.75rem', whiteSpace: 'nowrap' }}
+                  sx={{ minHeight: 30, px: 1, fontSize: '0.75rem', whiteSpace: 'nowrap' }}
                 >
                   {showStatusList ? 'Hide' : 'View'}
                 </Button>
@@ -194,8 +197,8 @@ export function SummaryCards({
                 : 'No reports in period'
             }
             Icon={CampaignOutlined}
-            iconBg="#FFF5CC"
-            iconColor="#B76E00"
+            iconBg="#FFD600"
+            iconColor="#0F0F14"
           />
         </Grid>
       </Grid>
@@ -213,7 +216,7 @@ export function SummaryCards({
             }}
           >
             <Box>
-              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                 Current suburb status (latest daily check)
               </Typography>
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
@@ -237,7 +240,7 @@ export function SummaryCards({
                 <Grid
                   key={s.suburb}
                   size={{ xs: 12, md: 6 }}
-                  sx={{ borderBottom: '1px solid rgba(145, 158, 171, 0.14)' }}
+                  sx={{ borderBottom: '1.5px solid rgba(15, 15, 20, 0.16)' }}
                 >
                   <Box
                     component="button"
@@ -255,9 +258,9 @@ export function SummaryCards({
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 2,
-                      bgcolor: isSelected ? '#E6F2FA' : 'transparent',
+                      bgcolor: isSelected ? '#EDE9FE' : 'transparent',
                       '&:hover': {
-                        bgcolor: isSelected ? '#D7EBF8' : '#F4F6F8',
+                        bgcolor: isSelected ? '#DDD6FE' : '#F5F4F8',
                       },
                     }}
                   >

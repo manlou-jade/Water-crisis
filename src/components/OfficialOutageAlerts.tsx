@@ -46,12 +46,12 @@ function isWithinDays(isoString: string, days: number, nowMs: number = Date.now(
 
 function getUtilityBadgeStyle(utility: ReturnType<typeof getOutageUtilityType>) {
   if (utility === 'Electricity') {
-    return { color: '#B76E00', bg: '#FFF5CC', border: '#F2D379' };
+    return { color: '#0F0F14', bg: '#FFD600', border: '#0F0F14' };
   }
   if (utility === 'Water & Electricity') {
-    return { color: '#007867', bg: '#E6F4F1', border: '#B2DFD7' };
+    return { color: '#FFFFFF', bg: '#6D28D9', border: '#0F0F14' };
   }
-  return { color: '#004B7A', bg: '#E6F2FA', border: '#B6DCF2' };
+  return { color: '#FFFFFF', bg: '#2563EB', border: '#0F0F14' };
 }
 
 export function OfficialOutageAlerts({
@@ -171,7 +171,7 @@ export function OfficialOutageAlerts({
         >
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <AccountBalanceOutlined sx={{ color: '#0068A8', fontSize: 22 }} aria-hidden="true" />
+              <AccountBalanceOutlined sx={{ color: '#6D28D9', fontSize: 22 }} aria-hidden="true" />
               <Typography id="official-alerts-heading" variant="h6" sx={{ color: 'text.primary' }}>
                 Official City of Johannesburg Outage Alerts
               </Typography>
@@ -252,7 +252,6 @@ export function OfficialOutageAlerts({
               <Button
                 size="small"
                 variant="outlined"
-                color="primary"
                 endIcon={<CloseRounded fontSize="small" />}
                 onClick={() => onClearSuburb?.()}
                 sx={{ minHeight: 38, whiteSpace: 'nowrap' }}
@@ -271,10 +270,10 @@ export function OfficialOutageAlerts({
             slotProps={{
               htmlInput: { 'aria-label': 'Filter official outage alerts' },
               input: {
-                sx: { minHeight: 38, borderRadius: 2.5, bgcolor: '#F9FAFB' },
+                sx: { minHeight: 38, borderRadius: 2.5, bgcolor: '#FFFFFF' },
                 startAdornment: (
                   <InputAdornment position="start">
-                    <SearchRounded sx={{ color: '#919EAB', fontSize: 20 }} aria-hidden="true" />
+                    <SearchRounded sx={{ color: '#0F0F14', fontSize: 20 }} aria-hidden="true" />
                   </InputAdornment>
                 ),
                 endAdornment: searchQuery ? (
@@ -299,11 +298,12 @@ export function OfficialOutageAlerts({
               py: 4.5,
               px: 2,
               borderRadius: 2,
-              bgcolor: '#F4F6F8',
+              border: '2px dashed #0F0F14',
+              bgcolor: '#F5F4F8',
               textAlign: 'center',
             }}
           >
-            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600 }}>
               {searchQuery
                 ? `No official outage alerts matched "${searchQuery}" in this window.`
                 : isAdmin && adminScope === 'archive'
@@ -335,7 +335,7 @@ export function OfficialOutageAlerts({
                       }}
                     >
                       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                        <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                        <Box component="span" sx={{ fontWeight: 800, color: 'text.primary' }}>
                           {suburbsText}
                         </Box>
                         {wardText ? ` · ${wardText}` : ''}
@@ -358,11 +358,12 @@ export function OfficialOutageAlerts({
                             px: 1.15,
                             py: 0.3,
                             borderRadius: 1.5,
-                            border: `1px solid ${badgePalette.border}`,
+                            border: `1.5px solid ${badgePalette.border}`,
+                            boxShadow: '2px 2px 0px #0F0F14',
                             bgcolor: badgePalette.bg,
                             color: badgePalette.color,
                             fontSize: '0.75rem',
-                            fontWeight: 600,
+                            fontWeight: 700,
                             whiteSpace: 'nowrap',
                           }}
                         >
@@ -377,11 +378,12 @@ export function OfficialOutageAlerts({
                             px: 1.15,
                             py: 0.3,
                             borderRadius: 1.5,
-                            border: '1px solid #B6DCF2',
-                            bgcolor: '#E6F2FA',
-                            color: '#004B7A',
+                            border: '1.5px solid #0F0F14',
+                            boxShadow: '2px 2px 0px #0F0F14',
+                            bgcolor: '#EDE9FE',
+                            color: '#0F0F14',
                             fontSize: '0.75rem',
-                            fontWeight: 600,
+                            fontWeight: 700,
                             whiteSpace: 'nowrap',
                           }}
                         >

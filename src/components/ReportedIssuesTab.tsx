@@ -102,17 +102,17 @@ interface BadgePalette {
 }
 
 const STATUS_STYLES: Record<string, BadgePalette> = {
-  reported: { color: '#637381', bg: '#F4F6F8', border: '#DFE3E8' },
-  'escalated to jw': { color: '#C2410C', bg: '#FFE9D5', border: '#F9B889' },
-  'site visit scheduled': { color: '#0068A8', bg: '#E6F2FA', border: '#B6DCF2' },
-  'in progress': { color: '#B76E00', bg: '#FFF5CC', border: '#F2D379' },
-  resolved: { color: '#007867', bg: '#E6F4F1', border: '#B2DFD7' },
+  reported: { color: '#0F0F14', bg: '#F5F4F8', border: '#0F0F14' },
+  'escalated to jw': { color: '#FFFFFF', bg: '#DC2626', border: '#0F0F14' },
+  'site visit scheduled': { color: '#FFFFFF', bg: '#2563EB', border: '#0F0F14' },
+  'in progress': { color: '#0F0F14', bg: '#FFD600', border: '#0F0F14' },
+  resolved: { color: '#0F0F14', bg: '#BBF7D0', border: '#0F0F14' },
 };
 
 const CATEGORY_STYLES: Record<string, BadgePalette> = {
-  water: { color: '#004B7A', bg: '#E6F2FA', border: '#B6DCF2' },
-  electricity: { color: '#B76E00', bg: '#FFF5CC', border: '#F2D379' },
-  both: { color: '#007867', bg: '#E6F4F1', border: '#B2DFD7' },
+  water: { color: '#FFFFFF', bg: '#2563EB', border: '#0F0F14' },
+  electricity: { color: '#0F0F14', bg: '#FFD600', border: '#0F0F14' },
+  both: { color: '#FFFFFF', bg: '#6D28D9', border: '#0F0F14' },
 };
 
 function parseReportTimestamp(
@@ -763,9 +763,11 @@ function StatCard({
             sx={{
               width: 44,
               height: 44,
-              borderRadius: 3,
+              borderRadius: 2,
               bgcolor: iconBg,
               color: iconColor,
+              border: '2px solid #0F0F14',
+              boxShadow: '2px 2px 0px #0F0F14',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -778,7 +780,7 @@ function StatCard({
 
         <Typography
           variant="caption"
-          sx={{ mt: 1.5, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
+          sx={{ mt: 1.5, color: 'text.secondary', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
         >
           {subtitle}
         </Typography>
@@ -797,11 +799,12 @@ function PillBadge({ label, palette }: { label: string; palette: BadgePalette })
         px: 1.25,
         py: 0.35,
         borderRadius: 1.5,
-        border: `1px solid ${palette.border}`,
+        border: `1.5px solid ${palette.border}`,
+        boxShadow: '2px 2px 0px #0F0F14',
         bgcolor: palette.bg,
         color: palette.color,
         fontSize: '0.75rem',
-        fontWeight: 600,
+        fontWeight: 700,
         whiteSpace: 'nowrap',
       }}
     >
@@ -1541,13 +1544,7 @@ export function ReportedIssuesTab({
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       {!canAccessCommittee && (
-        <Card
-          sx={{
-            bgcolor: '#F0F7FC',
-            border: '1px solid #B6DCF2',
-            boxShadow: 'none',
-          }}
-        >
+        <Card sx={{ bgcolor: '#DBEAFE' }}>
           <CardContent
             sx={{
               p: { xs: 2, sm: 2.5 },
@@ -1560,9 +1557,25 @@ export function ReportedIssuesTab({
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
-              <PrivacyTipOutlined sx={{ color: '#0068A8', fontSize: 22, mt: 0.25 }} />
+              <Box
+                sx={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 2,
+                  bgcolor: '#2563EB',
+                  color: '#FFFFFF',
+                  border: '2px solid #0F0F14',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  mt: 0.25,
+                }}
+              >
+                <PrivacyTipOutlined sx={{ fontSize: 19 }} />
+              </Box>
               <Box>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#004B7A' }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0F0F14' }}>
                   POPIA-Aligned Public Register
                 </Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
@@ -1575,10 +1588,15 @@ export function ReportedIssuesTab({
             {onOpenAdminLogin && (
               <Button
                 variant="contained"
-                color="primary"
                 onClick={onOpenAdminLogin}
                 startIcon={<LockOutlined />}
-                sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                sx={{
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  bgcolor: '#FFD600',
+                  color: '#0F0F14',
+                  '&:hover': { bgcolor: '#FFE433' },
+                }}
               >
                 Admin Upload / Login
               </Button>
@@ -1766,18 +1784,16 @@ export function ReportedIssuesTab({
                       if (file) processCsvFile(file);
                     }}
                     sx={{
-                      border: '2px dashed',
-                      borderColor: isDragging ? 'primary.main' : 'rgba(145, 158, 171, 0.4)',
-                      borderRadius: 3,
-                      bgcolor: isDragging ? '#E6F2FA' : '#F9FAFB',
+                      border: '2px dashed #0F0F14',
+                      borderRadius: 2.5,
+                      bgcolor: isDragging ? '#EDE9FE' : '#F5F4F8',
                       px: 3,
                       py: 3,
                       textAlign: 'center',
                       cursor: uploadingCsv ? 'wait' : 'pointer',
-                      transition: 'background-color 150ms ease, border-color 150ms ease',
+                      transition: 'background-color 150ms ease',
                       '&:hover': {
-                        borderColor: 'primary.main',
-                        bgcolor: '#F0F7FC',
+                        bgcolor: '#EDE9FE',
                       },
                     }}
                   >
@@ -2060,8 +2076,8 @@ export function ReportedIssuesTab({
               value={summary.total}
               subtitle="Manual JW & City Power register"
               Icon={AssignmentOutlined}
-              iconBg="#E6F2FA"
-              iconColor="#0068A8"
+              iconBg="#DBEAFE"
+              iconColor="#2563EB"
             />
           </Grid>
 
@@ -2077,8 +2093,8 @@ export function ReportedIssuesTab({
                   : 'Awaiting resolution'
               }
               Icon={HourglassEmptyRounded}
-              iconBg={summary.open > 0 ? '#FFE9D5' : '#E6F4F1'}
-              iconColor={summary.open > 0 ? '#C2410C' : '#007867'}
+              iconBg={summary.open > 0 ? '#FFD600' : '#BBF7D0'}
+              iconColor="#0F0F14"
             />
           </Grid>
 
@@ -2092,8 +2108,8 @@ export function ReportedIssuesTab({
                   : 'No issues recorded'
               }
               Icon={CheckCircleOutlineRounded}
-              iconBg="#E6F4F1"
-              iconColor="#007867"
+              iconBg="#BBF7D0"
+              iconColor="#0F0F14"
             />
           </Grid>
         </Grid>
@@ -2249,11 +2265,12 @@ export function ReportedIssuesTab({
                 py: 5,
                 px: 2,
                 borderRadius: 2,
-                bgcolor: '#F4F6F8',
+                border: '2px dashed #0F0F14',
+                bgcolor: '#F5F4F8',
                 textAlign: 'center',
               }}
             >
-              <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 500 }}>
+              <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 600 }}>
                 {rows.length === 0
                   ? 'No reported issues have been uploaded yet.'
                   : 'No reported issues match the selected filters.'}
@@ -2264,7 +2281,7 @@ export function ReportedIssuesTab({
               sx={{
                 overflowX: 'auto',
                 borderRadius: 2,
-                border: '1px solid rgba(145, 158, 171, 0.2)',
+                border: '2px solid #0F0F14',
               }}
             >
               <Table
@@ -2273,7 +2290,7 @@ export function ReportedIssuesTab({
                 sx={{ minWidth: canAccessCommittee ? 1760 : 1020 }}
               >
                 <TableHead>
-                  <TableRow sx={{ bgcolor: '#F4F6F8' }}>
+                  <TableRow sx={{ bgcolor: '#EDE9FE' }}>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Date</TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Time</TableCell>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>

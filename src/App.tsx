@@ -7,22 +7,16 @@ import CardContent from '@mui/material/CardContent';
 import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
 import Skeleton from '@mui/material/Skeleton';
-import Tab from '@mui/material/Tab';
-import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import type { User } from '@supabase/supabase-js';
 import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
-import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
-import MapOutlined from '@mui/icons-material/MapOutlined';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
-import WaterDropRounded from '@mui/icons-material/WaterDropRounded';
-import WorkspacesOutlined from '@mui/icons-material/WorkspacesOutlined';
 import { AdminLoginDialog } from './components/AdminLoginDialog';
 import {
   CommitteeWorkspace,
@@ -43,6 +37,14 @@ import { getSampleCsvStrings } from './data/sampleData';
 import { COMMITTEE_DRIVE_FOLDER_URL, formatMemberDisplayName } from './lib/committeeUtils';
 import { useMember } from './lib/members';
 import { supabase } from './lib/supabase';
+import {
+  BRUTAL_YELLOW,
+  INK_BLACK,
+  MANLOU_BLUE,
+  MANLOU_LAVENDER,
+  MANLOU_SKY,
+  MANLOU_VIOLET,
+} from './theme';
 import type {
   NoteRow,
   RunRow,
@@ -66,6 +68,9 @@ import {
 import { formatJHBDateTime } from './utils/time';
 
 const REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+const MANLOU_LOGO_SRC = '/assets/aistudio/image_cda966dd.png';
+
+type DashboardTab = 'overview' | 'supply-map' | 'jw-issues' | 'committee' | 'sepush-pulls';
 
 function withCacheBust(url: string, ts: number): string {
   const sep = url.includes('?') ? '&' : '?';
@@ -78,10 +83,9 @@ export default function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [logoFailed, setLogoFailed] = useState<boolean>(false);
 
-  const [activeTab, setActiveTab] = useState<
-    'overview' | 'supply-map' | 'jw-issues' | 'committee' | 'sepush-pulls'
-  >('overview');
+  const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const [committeeSubTab, setCommitteeSubTab] = useState<CommitteeSubTab>('my-tasks');
   const [issuesRefreshTick, setIssuesRefreshTick] = useState<number>(0);
   const [user, setUser] = useState<User | null>(null);
@@ -286,6 +290,21 @@ export default function App() {
 
   const hasNoDataAtAll = !loading && !fetchError && notes.length === 0 && runs.length === 0;
 
+  const navItems: Array<{ value: DashboardTab; label: string }> = useMemo(
+    () => [
+      { value: 'overview', label: 'Community Overview' },
+      { value: 'supply-map', label: 'Supply Network' },
+      { value: 'jw-issues', label: 'JW & City Power Reported Issues' },
+      ...(isMember
+        ? [
+            { value: 'committee' as const, label: 'Committee' },
+            { value: 'sepush-pulls' as const, label: 'SePush Pulls' },
+          ]
+        : []),
+    ],
+    [isMember]
+  );
+
   return (
     <Box
       sx={{
@@ -299,66 +318,130 @@ export default function App() {
         component="header"
         sx={{
           bgcolor: '#FFFFFF',
-          borderBottom: '1px solid rgba(145, 158, 171, 0.2)',
+          borderBottom: `2.5px solid ${INK_BLACK}`,
+          position: 'relative',
+          zIndex: 40,
         }}
       >
         <Container
           maxWidth="lg"
           sx={{
-            py: { xs: 2, sm: 2.5 },
+            py: 1.5,
             display: 'flex',
-            flexDirection: { xs: 'column', sm: 'row' },
-            alignItems: { xs: 'flex-start', sm: 'center' },
+            alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 2,
+            gap: { xs: 1.5, md: 3 },
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75 }}>
+          {/* Left: Brand */}
+          <Box
+            component="button"
+            type="button"
+            onClick={() => setActiveTab('overview')}
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 1.25,
+              border: 0,
+              p: 0,
+              bgcolor: 'transparent',
+              cursor: 'pointer',
+              textAlign: 'left',
+              flexShrink: 0,
+            }}
+          >
+            {!logoFailed && (
+              <Box
+                component="img"
+                src={MANLOU_LOGO_SRC}
+                alt="Manlou"
+                referrerPolicy="no-referrer"
+                onError={() => setLogoFailed(true)}
+                sx={{
+                  height: { xs: 24, sm: 28 },
+                  width: 'auto',
+                  display: 'block',
+                  objectFit: 'contain',
+                }}
+              />
+            )}
             <Box
               sx={{
-                width: 44,
-                height: 44,
-                borderRadius: 3,
-                bgcolor: '#0068A8',
-                color: '#FFFFFF',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                borderLeft: logoFailed ? 'none' : `2px solid ${INK_BLACK}`,
+                pl: logoFailed ? 0 : 1.25,
               }}
             >
-              <WaterDropRounded sx={{ fontSize: 24 }} aria-hidden="true" />
-            </Box>
-            <Box>
               <Typography
                 variant="h1"
                 sx={{
-                  fontSize: { xs: '1.25rem', sm: '1.5rem' },
-                  lineHeight: 1.25,
-                  color: 'text.primary',
+                  fontSize: { xs: '1.05rem', sm: '1.2rem' },
+                  lineHeight: 1.1,
+                  color: INK_BLACK,
+                  whiteSpace: 'nowrap',
                 }}
               >
-                Water Watch: Wards 54 &amp; 55
-              </Typography>
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                  mt: 0.25,
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                {latestFetchedAt
-                  ? `Data last updated: ${formatJHBDateTime(latestFetchedAt)} SAST`
-                  : 'City of Johannesburg community water reports'}
+                Water Watch
               </Typography>
             </Box>
           </Box>
 
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
+          {/* Center: Website Top Navigation (Desktop) */}
+          <Box
+            component="nav"
+            aria-label="Primary website menu"
+            sx={{
+              display: { xs: 'none', md: 'flex' },
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+              minWidth: 0,
+            }}
+          >
+            {navItems.map((item) => {
+              const isSelected = activeTab === item.value;
+              return (
+                <Box
+                  key={item.value}
+                  component="button"
+                  type="button"
+                  id={`tab-${item.value}`}
+                  aria-current={isSelected ? 'page' : undefined}
+                  onClick={() => setActiveTab(item.value)}
+                  sx={{
+                    border: 0,
+                    bgcolor: 'transparent',
+                    px: 0.5,
+                    py: 1,
+                    cursor: 'pointer',
+                    position: 'relative',
+                    fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
+                    fontSize: '0.925rem',
+                    fontWeight: isSelected ? 800 : 600,
+                    color: isSelected ? MANLOU_VIOLET : INK_BLACK,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    borderBottom: isSelected
+                      ? `3px solid ${MANLOU_VIOLET}`
+                      : '3px solid transparent',
+                    transition: 'color 120ms ease, border-color 120ms ease',
+                    '&:hover': {
+                      color: MANLOU_BLUE,
+                      borderBottomColor: isSelected ? MANLOU_VIOLET : INK_BLACK,
+                    },
+                  }}
+                >
+                  {item.label}
+                </Box>
+              );
+            })}
+          </Box>
+
+          {/* Right: Action */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexShrink: 0 }}>
             <Button
               variant="outlined"
               color="inherit"
+              size="small"
               onClick={() => {
                 if (activeTab === 'overview' || activeTab === 'supply-map') {
                   fetchDashboardData(true);
@@ -371,9 +454,8 @@ export default function App() {
               }
               startIcon={<RefreshRounded />}
               sx={{
-                minHeight: 40,
-                borderColor: 'rgba(145, 158, 171, 0.32)',
-                color: 'text.primary',
+                minHeight: 38,
+                px: 1.5,
                 whiteSpace: 'nowrap',
               }}
             >
@@ -383,34 +465,31 @@ export default function App() {
             </Button>
 
             {user ? (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    color: 'text.secondary',
-                    fontWeight: 600,
-                    display: { xs: 'none', md: 'inline' },
-                  }}
-                >
-                  {memberHeaderLabel}
-                </Typography>
-                <Button
-                  variant="outlined"
-                  color="primary"
-                  onClick={() => supabase.auth.signOut()}
-                  startIcon={<LogoutRounded />}
-                  sx={{ minHeight: 40, whiteSpace: 'nowrap' }}
-                >
-                  Sign out
-                </Button>
-              </Box>
+              <Button
+                variant="outlined"
+                color="inherit"
+                size="small"
+                onClick={() => supabase.auth.signOut()}
+                startIcon={<LogoutRounded />}
+                sx={{ minHeight: 38, px: 1.5, whiteSpace: 'nowrap' }}
+              >
+                Sign out
+              </Button>
             ) : (
               <Button
                 variant="contained"
-                color="primary"
                 onClick={() => setLoginDialogOpen(true)}
                 startIcon={<LockOutlined />}
-                sx={{ minHeight: 40, whiteSpace: 'nowrap' }}
+                sx={{
+                  minHeight: 38,
+                  px: 1.75,
+                  whiteSpace: 'nowrap',
+                  bgcolor: BRUTAL_YELLOW,
+                  color: INK_BLACK,
+                  '&:hover': {
+                    bgcolor: '#FFE433',
+                  },
+                }}
               >
                 Admin Login
               </Button>
@@ -418,84 +497,62 @@ export default function App() {
           </Box>
         </Container>
 
-        <Box sx={{ borderTop: '1px solid rgba(145, 158, 171, 0.14)' }}>
-          <Container maxWidth="lg">
-            <Tabs
-              value={activeTab}
-              onChange={(
-                _,
-                nextValue:
-                  | 'overview'
-                  | 'supply-map'
-                  | 'jw-issues'
-                  | 'committee'
-                  | 'sepush-pulls'
-              ) => setActiveTab(nextValue)}
-              aria-label="Dashboard sections"
-              variant="scrollable"
-              scrollButtons="auto"
-              sx={{
-                minHeight: 44,
-                '& .MuiTab-root': {
-                  minHeight: 44,
-                  textTransform: 'none',
-                  fontWeight: 600,
-                  fontSize: '0.875rem',
-                  px: { xs: 1.5, sm: 2.5 },
-                  color: 'text.secondary',
-                  '&.Mui-selected': {
-                    color: 'primary.main',
-                  },
-                },
-              }}
-            >
-              <Tab
-                label="Community Overview"
-                value="overview"
-                id="tab-overview"
-                aria-controls="panel-overview"
-              />
-              <Tab
-                icon={<MapOutlined sx={{ fontSize: 18 }} />}
-                iconPosition="start"
-                label="Supply Network Map"
-                value="supply-map"
-                id="tab-supply-map"
-                aria-controls="panel-supply-map"
-              />
-              <Tab
-                label="JW & City Power: Reported Issues"
-                value="jw-issues"
-                id="tab-jw-issues"
-                aria-controls="panel-jw-issues"
-              />
-              {isMember && (
-                <Tab
-                  icon={<WorkspacesOutlined sx={{ fontSize: 18 }} />}
-                  iconPosition="start"
-                  label="Committee Workspace"
-                  value="committee"
-                  id="tab-committee"
-                  aria-controls="panel-committee"
-                />
-              )}
-              {isMember && (
-                <Tab
-                  icon={<CloudSyncOutlined sx={{ fontSize: 18 }} />}
-                  iconPosition="start"
-                  label="SePush API Pulls (Admin)"
-                  value="sepush-pulls"
-                  id="tab-sepush-pulls"
-                  aria-controls="panel-sepush-pulls"
-                />
-              )}
-            </Tabs>
+        {/* Mobile / Tablet Top Menu Row */}
+        <Box
+          component="nav"
+          aria-label="Mobile navigation menu"
+          sx={{
+            display: { xs: 'block', md: 'none' },
+            borderTop: `1.5px solid ${INK_BLACK}`,
+            bgcolor: '#FFFFFF',
+          }}
+        >
+          <Container
+            maxWidth="lg"
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2,
+              overflowX: 'auto',
+              py: 0.5,
+            }}
+          >
+            {navItems.map((item) => {
+              const isSelected = activeTab === item.value;
+              return (
+                <Box
+                  key={item.value}
+                  component="button"
+                  type="button"
+                  aria-current={isSelected ? 'page' : undefined}
+                  onClick={() => setActiveTab(item.value)}
+                  sx={{
+                    border: 0,
+                    bgcolor: 'transparent',
+                    px: 0.5,
+                    py: 1,
+                    cursor: 'pointer',
+                    fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
+                    fontSize: '0.85rem',
+                    fontWeight: isSelected ? 800 : 600,
+                    color: isSelected ? MANLOU_VIOLET : INK_BLACK,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    borderBottom: isSelected
+                      ? `3px solid ${MANLOU_VIOLET}`
+                      : '3px solid transparent',
+                  }}
+                >
+                  {item.label}
+                </Box>
+              );
+            })}
           </Container>
         </Box>
       </Box>
 
       {user && !memberLoading && !isMember && (
-        <Box sx={{ bgcolor: '#FFF5CC', borderBottom: '1px solid #F2D379' }}>
+        <Box sx={{ bgcolor: '#FEF3C7', borderBottom: `2px solid ${INK_BLACK}` }}>
           <Container maxWidth="lg" sx={{ py: 1.25 }}>
             <Alert
               severity="warning"
@@ -524,8 +581,8 @@ export default function App() {
           {isMember && (
             <Box
               sx={{
-                bgcolor: '#E6F2FA',
-                borderBottom: '1px solid #B6DCF2',
+                bgcolor: MANLOU_LAVENDER,
+                borderBottom: `2px solid ${INK_BLACK}`,
               }}
             >
               <Container
@@ -540,8 +597,8 @@ export default function App() {
                 }}
               >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <AdminPanelSettingsOutlined sx={{ color: '#0068A8', fontSize: 20 }} />
-                  <Typography variant="body2" sx={{ color: '#004B7A', fontWeight: 600 }}>
+                  <AdminPanelSettingsOutlined sx={{ color: MANLOU_VIOLET, fontSize: 20 }} />
+                  <Typography variant="body2" sx={{ color: INK_BLACK, fontWeight: 700 }}>
                     Signed in as {memberHeaderLabel}
                   </Typography>
                 </Box>
@@ -561,32 +618,29 @@ export default function App() {
                   <Button
                     size="small"
                     variant="outlined"
-                    color="primary"
                     onClick={() => setActiveTab('jw-issues')}
-                    sx={{ minHeight: 34, bgcolor: '#FFFFFF' }}
+                    sx={{ minHeight: 34 }}
                   >
                     CSV Upload &amp; Issue Manager
                   </Button>
                   <Button
                     size="small"
                     variant="outlined"
-                    color="primary"
                     onClick={() => setActiveTab('sepush-pulls')}
-                    sx={{ minHeight: 34, bgcolor: '#FFFFFF' }}
+                    sx={{ minHeight: 34 }}
                   >
                     SePush API Pulls
                   </Button>
                   <Button
                     size="small"
                     variant="outlined"
-                    color="primary"
                     component="a"
                     href={COMMITTEE_DRIVE_FOLDER_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     startIcon={<FolderOutlined sx={{ fontSize: 17 }} />}
                     endIcon={<OpenInNewRounded sx={{ fontSize: 15 }} />}
-                    sx={{ minHeight: 34, bgcolor: '#FFFFFF' }}
+                    sx={{ minHeight: 34 }}
                   >
                     Committee Google Drive
                   </Button>
@@ -614,6 +668,36 @@ export default function App() {
             component="main"
             sx={{ flex: 1, py: { xs: 3, sm: 4 } }}
           >
+            <Box
+              sx={{
+                mb: 2.5,
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'baseline',
+                justifyContent: 'space-between',
+                gap: 1,
+              }}
+            >
+              <Typography
+                variant="h2"
+                sx={{ fontSize: { xs: '1.35rem', sm: '1.65rem' }, color: INK_BLACK }}
+              >
+                Wards 54 &amp; 55 Community Water Dashboard
+              </Typography>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                  fontWeight: 600,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {latestFetchedAt
+                  ? `Data last updated: ${formatJHBDateTime(latestFetchedAt)} SAST`
+                  : 'City of Johannesburg community water reports'}
+              </Typography>
+            </Box>
+
         {loading ? (
           <Box
             aria-busy="true"
@@ -623,16 +707,28 @@ export default function App() {
             <Grid container spacing={2.5}>
               {[0, 1, 2, 3].map((i) => (
                 <Grid key={i} size={{ xs: 6, lg: 3 }}>
-                  <Skeleton variant="rounded" height={116} sx={{ borderRadius: 4 }} />
+                  <Skeleton
+                    variant="rounded"
+                    height={116}
+                    sx={{ borderRadius: 3, border: `2px solid ${INK_BLACK}` }}
+                  />
                 </Grid>
               ))}
             </Grid>
             <Grid container spacing={3}>
               <Grid size={{ xs: 12, lg: 6 }}>
-                <Skeleton variant="rounded" height={320} sx={{ borderRadius: 4 }} />
+                <Skeleton
+                  variant="rounded"
+                  height={320}
+                  sx={{ borderRadius: 3, border: `2px solid ${INK_BLACK}` }}
+                />
               </Grid>
               <Grid size={{ xs: 12, lg: 6 }}>
-                <Skeleton variant="rounded" height={320} sx={{ borderRadius: 4 }} />
+                <Skeleton
+                  variant="rounded"
+                  height={320}
+                  sx={{ borderRadius: 3, border: `2px solid ${INK_BLACK}` }}
+                />
               </Grid>
             </Grid>
           </Box>
@@ -645,9 +741,10 @@ export default function App() {
               sx={{
                 width: 48,
                 height: 48,
-                borderRadius: '50%',
-                bgcolor: '#FFE9D5',
-                color: '#C2410C',
+                borderRadius: 2.5,
+                bgcolor: '#FEE2E2',
+                border: `2px solid ${INK_BLACK}`,
+                color: '#DC2626',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -693,9 +790,7 @@ export default function App() {
               component="section"
               aria-label="How this platform works"
               sx={{
-                bgcolor: '#F0F7FC',
-                border: '1px solid #B6DCF2',
-                boxShadow: 'none',
+                bgcolor: MANLOU_SKY,
               }}
             >
               <CardContent
@@ -707,12 +802,28 @@ export default function App() {
                   gap: 1.5,
                 }}
               >
-                <InfoOutlined sx={{ color: '#0068A8', fontSize: 22, mt: 0.25, flexShrink: 0 }} />
+                <Box
+                  sx={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 2,
+                    bgcolor: MANLOU_BLUE,
+                    color: '#FFFFFF',
+                    border: `2px solid ${INK_BLACK}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    mt: 0.25,
+                  }}
+                >
+                  <InfoOutlined sx={{ fontSize: 19 }} aria-hidden="true" />
+                </Box>
                 <Box>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#004B7A' }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800, color: INK_BLACK }}>
                     Hi, this is how this works
                   </Typography>
-                  <Typography variant="body2" sx={{ color: 'text.primary', mt: 0.5, lineHeight: 1.6 }}>
+                  <Typography variant="body2" sx={{ color: INK_BLACK, mt: 0.5, lineHeight: 1.6 }}>
                     Data is pulled from Eskom SePush. The launch date of this platform is{' '}
                     <strong>2 December 2026</strong>, and historical data could only be collected
                     from <strong>5 days before</strong> launch.

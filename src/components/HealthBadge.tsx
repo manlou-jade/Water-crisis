@@ -18,36 +18,31 @@ const HEALTH_META: Record<
     Icon: typeof CheckCircleOutlineRounded;
     color: string;
     bg: string;
-    border: string;
   }
 > = {
   HEALTHY: {
     label: 'Healthy',
     Icon: CheckCircleOutlineRounded,
-    color: '#007867',
-    bg: '#E6F4F1',
-    border: '#B2DFD7',
+    color: '#0F0F14',
+    bg: '#BBF7D0',
   },
   DEGRADED: {
     label: 'Degraded',
     Icon: WarningAmberRounded,
-    color: '#B76E00',
-    bg: '#FFF5CC',
-    border: '#F2D379',
+    color: '#0F0F14',
+    bg: '#FFD600',
   },
   CRITICAL: {
     label: 'Critical',
     Icon: ErrorOutlineRounded,
-    color: '#C2410C',
-    bg: '#FFE9D5',
-    border: '#F9B889',
+    color: '#FFFFFF',
+    bg: '#DC2626',
   },
   UNKNOWN: {
     label: 'Unknown',
     Icon: HelpOutlineRounded,
-    color: '#637381',
-    bg: '#F4F6F8',
-    border: '#DFE3E8',
+    color: '#0F0F14',
+    bg: '#F4F3F8',
   },
 };
 
@@ -63,11 +58,11 @@ export function HealthBadge({ health, compact = false }: HealthBadgeProps) {
           display: 'inline-flex',
           alignItems: 'center',
           gap: 0.5,
-          color: meta.color,
+          color: health === 'CRITICAL' ? '#DC2626' : '#0F0F14',
         }}
       >
         <Icon sx={{ fontSize: 15 }} aria-hidden="true" />
-        <Typography component="span" variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>
+        <Typography component="span" variant="caption" sx={{ fontWeight: 700, color: 'inherit' }}>
           {meta.label}
         </Typography>
       </Box>
@@ -82,9 +77,10 @@ export function HealthBadge({ health, compact = false }: HealthBadgeProps) {
         alignItems: 'center',
         gap: 0.75,
         px: 1.25,
-        py: 0.5,
+        py: 0.45,
         borderRadius: 1.5,
-        border: `1px solid ${meta.border}`,
+        border: '1.5px solid #0F0F14',
+        boxShadow: '2px 2px 0px #0F0F14',
         bgcolor: meta.bg,
         color: meta.color,
         whiteSpace: 'nowrap',
@@ -92,7 +88,7 @@ export function HealthBadge({ health, compact = false }: HealthBadgeProps) {
       }}
     >
       <Icon sx={{ fontSize: 15 }} aria-hidden="true" />
-      <Typography component="span" variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>
+      <Typography component="span" variant="caption" sx={{ fontWeight: 700, color: 'inherit' }}>
         {meta.label}
       </Typography>
     </Box>

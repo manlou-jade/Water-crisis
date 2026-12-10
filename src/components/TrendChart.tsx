@@ -87,21 +87,21 @@ export function TrendChart({
             <Box sx={{ width: '100%', height: 245 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#CBD5E1" />
                   <XAxis
                     dataKey="label"
-                    tick={{ fill: '#637381', fontSize: 12 }}
-                    axisLine={{ stroke: '#CBD5E1' }}
+                    tick={{ fill: '#0F0F14', fontSize: 12, fontWeight: 600 }}
+                    axisLine={{ stroke: '#0F0F14', strokeWidth: 2 }}
                     tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fill: '#637381', fontSize: 12 }}
-                    axisLine={false}
+                    tick={{ fill: '#0F0F14', fontSize: 12, fontWeight: 600 }}
+                    axisLine={{ stroke: '#0F0F14', strokeWidth: 2 }}
                     tickLine={false}
                   />
                   <Tooltip
-                    cursor={{ fill: 'rgba(0, 104, 168, 0.06)' }}
+                    cursor={{ fill: 'rgba(109, 40, 217, 0.08)' }}
                     content={({ active, payload }) => {
                       if (!active || !payload || !payload.length) return null;
                       const item = payload[0].payload as TrendPoint;
@@ -109,14 +109,14 @@ export function TrendChart({
                         <Box
                           sx={{
                             bgcolor: '#FFFFFF',
-                            border: '1px solid #DFE3E8',
+                            border: '2px solid #0F0F14',
                             borderRadius: 2,
                             px: 1.5,
                             py: 1,
-                            boxShadow: '0 8px 16px rgba(145, 158, 171, 0.2)',
+                            boxShadow: '4px 4px 0px #0F0F14',
                           }}
                         >
-                          <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>
+                          <Typography variant="caption" sx={{ fontWeight: 800, display: 'block' }}>
                             {item.fullLabel}
                           </Typography>
                           <Typography
@@ -133,7 +133,8 @@ export function TrendChart({
                             <Typography
                               variant="caption"
                               sx={{
-                                color: 'primary.main',
+                                color: '#6D28D9',
+                                fontWeight: 700,
                                 display: 'block',
                                 fontVariantNumeric: 'tabular-nums',
                               }}
@@ -146,7 +147,14 @@ export function TrendChart({
                       );
                     }}
                   />
-                  <Bar dataKey="count" fill="#0068A8" radius={[6, 6, 0, 0]} maxBarSize={40} />
+                  <Bar
+                    dataKey="count"
+                    fill="#6D28D9"
+                    stroke="#0F0F14"
+                    strokeWidth={1.5}
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={40}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </Box>

@@ -7,6 +7,7 @@ import Select from '@mui/material/Select';
 import Switch from '@mui/material/Switch';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import { INK_BLACK, MANLOU_VIOLET } from '../theme';
 import type { TimeRange, WardFilter } from '../types/water';
 
 interface FilterBarProps {
@@ -51,13 +52,12 @@ export function FilterBar({
         position: 'sticky',
         top: 0,
         zIndex: 30,
-        bgcolor: 'rgba(255, 255, 255, 0.94)',
-        backdropFilter: 'blur(8px)',
-        borderBottom: '1px solid rgba(145, 158, 171, 0.2)',
+        bgcolor: '#FFFFFF',
+        borderBottom: `2px solid ${INK_BLACK}`,
       }}
     >
-      <Container maxWidth="lg" sx={{ py: 1.25 }}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Container maxWidth="lg" sx={{ py: 1.5 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
           <Box
             sx={{
               display: 'flex',
@@ -72,7 +72,7 @@ export function FilterBar({
                 display: 'flex',
                 flexWrap: 'wrap',
                 alignItems: 'center',
-                gap: 1,
+                gap: 1.25,
                 flex: '1 1 320px',
                 minWidth: 0,
               }}
@@ -107,7 +107,7 @@ export function FilterBar({
                 </ToggleButton>
               </ToggleButtonGroup>
 
-              <FormControl size="small" sx={{ flex: 1, minWidth: 140, maxWidth: { sm: 240 } }}>
+              <FormControl size="small" sx={{ flex: 1, minWidth: 150, maxWidth: { sm: 250 } }}>
                 <Select
                   id="suburb-select"
                   value={suburbFilter}
@@ -118,7 +118,8 @@ export function FilterBar({
                     borderRadius: 2.5,
                     bgcolor: '#FFFFFF',
                     fontSize: { xs: '0.8125rem', sm: '0.875rem' },
-                    fontWeight: 500,
+                    fontWeight: 600,
+                    boxShadow: `2px 2px 0px ${INK_BLACK}`,
                   }}
                 >
                   <MenuItem value="all">All suburbs</MenuItem>
@@ -136,7 +137,14 @@ export function FilterBar({
                 <Switch
                   checked={supplyOnly}
                   onChange={(e) => onSupplyOnlyChange(e.target.checked)}
-                  color="primary"
+                  sx={{
+                    '& .MuiSwitch-switchBase.Mui-checked': {
+                      color: MANLOU_VIOLET,
+                    },
+                    '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                      backgroundColor: MANLOU_VIOLET,
+                    },
+                  }}
                 />
               }
               label="Supply reports only"
@@ -145,8 +153,8 @@ export function FilterBar({
                 minHeight: 38,
                 '& .MuiFormControlLabel-label': {
                   fontSize: { xs: '0.75rem', sm: '0.875rem' },
-                  fontWeight: 500,
-                  color: '#1C252E',
+                  fontWeight: 700,
+                  color: INK_BLACK,
                   whiteSpace: 'nowrap',
                 },
               }}
@@ -164,11 +172,14 @@ export function FilterBar({
               aria-label="Time range filter"
               sx={{
                 flexWrap: 'wrap',
-                gap: 0.5,
+                gap: 0.75,
+                bgcolor: 'transparent',
+                boxShadow: 'none',
                 '& .MuiToggleButtonGroup-grouped': {
-                  border: '1px solid rgba(145, 158, 171, 0.28) !important',
-                  borderRadius: '10px !important',
+                  border: `2px solid ${INK_BLACK} !important`,
+                  borderRadius: '8px !important',
                   ml: '0 !important',
+                  boxShadow: `2px 2px 0px ${INK_BLACK}`,
                 },
               }}
             >

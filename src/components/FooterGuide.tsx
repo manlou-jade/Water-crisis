@@ -8,12 +8,15 @@ import Typography from '@mui/material/Typography';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import TableViewOutlined from '@mui/icons-material/TableViewOutlined';
 import { SHEET_URL } from '../config.js';
+import { INK_BLACK, MANLOU_BLUE, MANLOU_VIOLET } from '../theme';
 import { HealthBadge } from './HealthBadge';
 
 interface FooterGuideProps {
   isAdmin?: boolean;
   showReadingGuide?: boolean;
 }
+
+const MANLOU_LOGO_SRC = '/assets/aistudio/image_cda966dd.png';
 
 export function FooterGuide({ isAdmin = false, showReadingGuide = true }: FooterGuideProps) {
   const sheetUrl: string = SHEET_URL;
@@ -25,14 +28,14 @@ export function FooterGuide({ isAdmin = false, showReadingGuide = true }: Footer
       sx={{
         mt: 5,
         bgcolor: '#FFFFFF',
-        borderTop: '1px solid rgba(145, 158, 171, 0.2)',
+        borderTop: `2.5px solid ${INK_BLACK}`,
       }}
     >
       <Container maxWidth="lg" sx={{ py: 5 }}>
         {showReadingGuide && (
           <Grid container spacing={4}>
             <Grid size={{ xs: 12, md: 4 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800, color: INK_BLACK }}>
                 How to read this dashboard
               </Typography>
               <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary', lineHeight: 1.6 }}>
@@ -44,7 +47,7 @@ export function FooterGuide({ isAdmin = false, showReadingGuide = true }: Footer
             </Grid>
 
             <Grid size={{ xs: 12, md: 4 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800, color: INK_BLACK }}>
                 Wards 54 &amp; 55 boundary suburbs
               </Typography>
               <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary', lineHeight: 1.6 }}>
@@ -55,7 +58,7 @@ export function FooterGuide({ isAdmin = false, showReadingGuide = true }: Footer
             </Grid>
 
             <Grid size={{ xs: 12, md: 4 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800, color: INK_BLACK }}>
                 Suburb status labels
               </Typography>
               <Box sx={{ mt: 1.25, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
@@ -82,7 +85,7 @@ export function FooterGuide({ isAdmin = false, showReadingGuide = true }: Footer
               <Typography
                 id="raw-data-heading"
                 variant="subtitle2"
-                sx={{ fontWeight: 700, color: 'text.primary' }}
+                sx={{ fontWeight: 800, color: INK_BLACK }}
               >
                 Raw data
               </Typography>
@@ -97,7 +100,6 @@ export function FooterGuide({ isAdmin = false, showReadingGuide = true }: Footer
               >
                 <Button
                   variant="outlined"
-                  color="primary"
                   href={SHEET_URL}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -114,7 +116,7 @@ export function FooterGuide({ isAdmin = false, showReadingGuide = true }: Footer
 
         {(showReadingGuide || (isAdmin && hasSheetUrl)) && <Divider sx={{ my: 4 }} />}
 
-        <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary', lineHeight: 1.6 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, color: INK_BLACK, lineHeight: 1.6 }}>
           Counts come from community-sourced reports and notes. They show what people reported, not
           confirmed outages. Street and reservoir names are detected automatically and may contain
           errors.
@@ -124,26 +126,59 @@ export function FooterGuide({ isAdmin = false, showReadingGuide = true }: Footer
           Need more information or want data updated or removed on this dashboard? Email{' '}
           <Link
             href="mailto:grow@manlou.co.za"
-            underline="hover"
-            sx={{ fontWeight: 600, color: 'primary.main' }}
+            underline="always"
+            sx={{ fontWeight: 700, color: MANLOU_VIOLET }}
           >
             grow@manlou.co.za
           </Link>
           .
         </Typography>
 
-        <Typography variant="caption" sx={{ display: 'block', mt: 2, color: 'text.secondary' }}>
-          Made by{' '}
+        <Box
+          sx={{
+            mt: 2.5,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 1.25,
+          }}
+        >
+          <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+            Built by
+          </Typography>
           <Link
             href="https://manlou.co.za"
             target="_blank"
             rel="noopener noreferrer"
-            underline="hover"
-            sx={{ fontWeight: 600, color: 'primary.main' }}
+            underline="none"
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 1,
+              px: 1.25,
+              py: 0.5,
+              borderRadius: 2,
+              border: `2px solid ${INK_BLACK}`,
+              bgcolor: '#FFFFFF',
+              boxShadow: `2px 2px 0px ${INK_BLACK}`,
+              color: MANLOU_BLUE,
+              fontWeight: 800,
+              fontSize: '0.75rem',
+              '&:hover': {
+                bgcolor: '#EDE9FE',
+              },
+            }}
           >
-            Manlou.co.za
+            <Box
+              component="img"
+              src={MANLOU_LOGO_SRC}
+              alt="Manlou"
+              referrerPolicy="no-referrer"
+              sx={{ height: 18, width: 'auto', display: 'block', objectFit: 'contain' }}
+            />
+            <span>Manlou.co.za</span>
           </Link>
-        </Typography>
+        </Box>
       </Container>
     </Box>
   );
