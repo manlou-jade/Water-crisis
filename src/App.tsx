@@ -17,6 +17,7 @@ import LockOutlined from '@mui/icons-material/LockOutlined';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
+import { ActiveOutageBanner } from './components/ActiveOutageBanner';
 import { AdminLoginDialog } from './components/AdminLoginDialog';
 import {
   CommitteeWorkspace,
@@ -36,6 +37,16 @@ import { NOTES_CSV_URL, RUNS_CSV_URL, SUPER_ADMIN_EMAIL } from './config.js';
 import { getSampleCsvStrings } from './data/sampleData';
 import { COMMITTEE_DRIVE_FOLDER_URL, formatMemberDisplayName } from './lib/committeeUtils';
 import { useMember } from './lib/members';
+import {
+  computeBannerOutageStates,
+  fetchOutageOverrides,
+  loadLocalOverrides,
+  loadWard124Enabled,
+  persistOutageOverride,
+  removeOutageOverride,
+  saveWard124Enabled,
+  type OutageOverrideRecord,
+} from './lib/outageBanner';
 import { supabase } from './lib/supabase';
 import {
   BRUTAL_YELLOW,
@@ -101,6 +112,13 @@ export default function App() {
   const [trendGranularity, setTrendGranularity] = useState<TrendGranularity>('daily');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  const [outageOverrides, setOutageOverrides] = useState<Record<string, OutageOverrideRecord>>(
+    () => loadLocalOverrides()
+  );
+  const [ward124Enabled, setWard124Enabled] = useState<boolean>(() => loadWard124Enabled());
+  const [supabaseBannerSynced, setSupabaseBannerSynced] = useState<boolean>(false);
+  const [needsBannerTableSetup, setNeedsBannerTableSetup] = useState<boolean>(false);
+
   const fetchDashboardData = useCallback(async (isBackground = false) => {
     if (isBackground) {
       setRefreshing(true);
@@ -142,13 +160,26 @@ export default function App() {
     }
   }, []);
 
+  const refreshBannerOverrides = useCallback(async () => {
+    const res = await fetchOutageOverrides();
+    setOutageOverrides(res.overrides);
+    setSupabaseBannerSynced(res.supabaseAvailable);
+    if (!res.supabaseAvailable && !res.error) {
+      setNeedsBannerTableSetup(true);
+    } else {
+      setNeedsBannerTableSetup(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchDashboardData(false);
+    refreshBannerOverrides();
     const interval = window.setInterval(() => {
       fetchDashboardData(true);
+      refreshBannerOverrides();
     }, REFRESH_INTERVAL_MS);
     return () => window.clearInterval(interval);
-  }, [fetchDashboardData]);
+  }, [fetchDashboardData, refreshBannerOverrides]);
 
   useEffect(() => {
     let mounted = true;
@@ -287,6 +318,42 @@ export default function App() {
       }, 60);
     }
   }, []);
+
+  const handleSaveOutageOverride = useCallback(async (record: OutageOverrideRecord) => {
+    setOutageOverrides((prev) => ({ ...prev, [record.suburb]: record }));
+    const res = await persistOutageOverride(record);
+    setSupabaseBannerSynced(res.syncedToSupabase);
+    setNeedsBannerTableSetup(res.needsTableSetup);
+    return res;
+  }, []);
+
+  const handleRemoveOutageOverride = useCallback(async (suburb: string) => {
+    setOutageOverrides((prev) => {
+      const next = { ...prev };
+      delete next[suburb];
+      return next;
+    });
+    const res = await removeOutageOverride(suburb);
+    setSupabaseBannerSynced(res.syncedToSupabase);
+    setNeedsBannerTableSetup(res.needsTableSetup);
+    return res;
+  }, []);
+
+  const handleToggleWard124 = useCallback((enabled: boolean) => {
+    setWard124Enabled(enabled);
+    saveWard124Enabled(enabled);
+  }, []);
+
+  const { activeBannerItems, managedSuburbs } = useMemo(
+    () =>
+      computeBannerOutageStates({
+        runs,
+        notes,
+        overrides: outageOverrides,
+        ward124Enabled,
+      }),
+    [runs, notes, outageOverrides, ward124Enabled]
+  );
 
   const hasNoDataAtAll = !loading && !fetchError && notes.length === 0 && runs.length === 0;
 
@@ -445,8 +512,10 @@ export default function App() {
               onClick={() => {
                 if (activeTab === 'overview' || activeTab === 'supply-map') {
                   fetchDashboardData(true);
+                  refreshBannerOverrides();
                 } else {
                   setIssuesRefreshTick((t) => t + 1);
+                  refreshBannerOverrides();
                 }
               }}
               disabled={
@@ -578,6 +647,21 @@ export default function App() {
 
       {activeTab === 'overview' ? (
         <>
+          <ActiveOutageBanner
+            outages={activeBannerItems}
+            ward124Enabled={ward124Enabled}
+            latestApiFetchedAt={latestFetchedAt}
+            loading={loading}
+            isAdmin={isAdmin}
+            onSelectSuburb={(suburb) => {
+              setWardFilter('all');
+              handleSelectSuburbFromChart(suburb);
+            }}
+            onManageBanner={() => {
+              setActiveTab('committee');
+              setCommitteeSubTab('outage-banner');
+            }}
+          />
           {isMember && (
             <Box
               sx={{
@@ -615,6 +699,24 @@ export default function App() {
                   >
                     Committee Workspace
                   </Button>
+                  {isAdmin && (
+                    <Button
+                      size="small"
+                      variant="contained"
+                      onClick={() => {
+                        setActiveTab('committee');
+                        setCommitteeSubTab('outage-banner');
+                      }}
+                      sx={{
+                        minHeight: 34,
+                        bgcolor: BRUTAL_YELLOW,
+                        color: INK_BLACK,
+                        '&:hover': { bgcolor: '#FFE433' },
+                      }}
+                    >
+                      Live Outage Banner ({activeBannerItems.length})
+                    </Button>
+                  )}
                   <Button
                     size="small"
                     variant="outlined"
@@ -934,6 +1036,15 @@ export default function App() {
             onSubTabChange={setCommitteeSubTab}
             onNavigateTab={(tab) => setActiveTab(tab)}
             refreshTrigger={issuesRefreshTick}
+            activeBannerItems={activeBannerItems}
+            managedSuburbs={managedSuburbs}
+            ward124Enabled={ward124Enabled}
+            onToggleWard124={handleToggleWard124}
+            latestApiFetchedAt={latestFetchedAt}
+            needsTableSetup={needsBannerTableSetup}
+            supabaseSynced={supabaseBannerSynced}
+            onSaveOverride={handleSaveOutageOverride}
+            onRemoveOverride={handleRemoveOutageOverride}
           />
         </Container>
       ) : activeTab === 'sepush-pulls' && isMember ? (

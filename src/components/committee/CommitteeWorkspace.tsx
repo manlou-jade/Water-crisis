@@ -14,6 +14,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
+import CampaignRounded from '@mui/icons-material/CampaignRounded';
 import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import EventNoteOutlined from '@mui/icons-material/EventNoteOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
@@ -36,14 +37,26 @@ import type {
   MeetingRecord,
   ReportedIssueRow,
 } from '../../types/committee';
+import type {
+  BannerOutageItem,
+  OutageOverrideRecord,
+  SuburbManagedState,
+} from '../../lib/outageBanner';
 import { IssueEscalationDialog } from '../IssueEscalationDialog';
 import { AllTasksPanel } from './AllTasksPanel';
 import { CaseFollowUpsPanel } from './CaseFollowUpsPanel';
+import { LiveOutageBannerManagerPanel } from './LiveOutageBannerManagerPanel';
 import { MeetingsPanel } from './MeetingsPanel';
 import { MembersPanel } from './MembersPanel';
 import { MyTasksPanel } from './MyTasksPanel';
 
-export type CommitteeSubTab = 'my-tasks' | 'all-tasks' | 'follow-ups' | 'meetings' | 'members';
+export type CommitteeSubTab =
+  | 'my-tasks'
+  | 'all-tasks'
+  | 'follow-ups'
+  | 'meetings'
+  | 'outage-banner'
+  | 'members';
 
 interface CommitteeWorkspaceProps {
   member: CommitteeMember;
@@ -53,6 +66,23 @@ interface CommitteeWorkspaceProps {
   onNavigateTab?: (tab: 'jw-issues' | 'sepush-pulls') => void;
   refreshTrigger?: number;
   onIssuesMutated?: () => void;
+  activeBannerItems: BannerOutageItem[];
+  managedSuburbs: SuburbManagedState[];
+  ward124Enabled: boolean;
+  onToggleWard124: (enabled: boolean) => void;
+  latestApiFetchedAt: string | null;
+  needsTableSetup: boolean;
+  supabaseSynced: boolean;
+  onSaveOverride: (record: OutageOverrideRecord) => Promise<{
+    syncedToSupabase: boolean;
+    needsTableSetup: boolean;
+    error: string | null;
+  }>;
+  onRemoveOverride: (suburb: string) => Promise<{
+    syncedToSupabase: boolean;
+    needsTableSetup: boolean;
+    error: string | null;
+  }>;
 }
 
 function SummaryMetric({
@@ -111,6 +141,15 @@ export function CommitteeWorkspace({
   onNavigateTab,
   refreshTrigger = 0,
   onIssuesMutated,
+  activeBannerItems,
+  managedSuburbs,
+  ward124Enabled,
+  onToggleWard124,
+  latestApiFetchedAt,
+  needsTableSetup,
+  supabaseSynced,
+  onSaveOverride,
+  onRemoveOverride,
 }: CommitteeWorkspaceProps) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -126,7 +165,7 @@ export function CommitteeWorkspace({
     useState<ReportedIssueRow | null>(null);
 
   useEffect(() => {
-    if (!isAdmin && subTab === 'members') {
+    if (!isAdmin && (subTab === 'members' || subTab === 'outage-banner')) {
       onSubTabChange('my-tasks');
     }
   }, [isAdmin, subTab, onSubTabChange]);
@@ -278,7 +317,7 @@ export function CommitteeWorkspace({
   }, [issues, escalations, tasks, member.user_id]);
 
   const activeSubTab: CommitteeSubTab =
-    !isAdmin && subTab === 'members' ? 'my-tasks' : subTab;
+    !isAdmin && (subTab === 'members' || subTab === 'outage-banner') ? 'my-tasks' : subTab;
 
   if (loading) {
     return (
@@ -356,6 +395,14 @@ export function CommitteeWorkspace({
     },
     ...(isAdmin
       ? [
+          {
+            value: 'outage-banner' as const,
+            label: 'Live Outage Banner',
+            subtitle: 'Real-time status overrides',
+            badge: activeBannerItems.length,
+            badgeColor: activeBannerItems.length > 0 ? ('error' as const) : ('default' as const),
+            icon: CampaignRounded,
+          },
           {
             value: 'members' as const,
             label: 'Members (Admin)',
@@ -691,6 +738,21 @@ export function CommitteeWorkspace({
             members={members}
             isAdmin={isAdmin}
             onMeetingsChanged={() => loadWorkspaceData(true)}
+          />
+        )}
+
+        {activeSubTab === 'outage-banner' && isAdmin && (
+          <LiveOutageBannerManagerPanel
+            activeBannerItems={activeBannerItems}
+            managedSuburbs={managedSuburbs}
+            ward124Enabled={ward124Enabled}
+            onToggleWard124={onToggleWard124}
+            latestApiFetchedAt={latestApiFetchedAt}
+            adminDisplayName={formatMemberDisplayName(member)}
+            needsTableSetup={needsTableSetup}
+            supabaseSynced={supabaseSynced}
+            onSaveOverride={onSaveOverride}
+            onRemoveOverride={onRemoveOverride}
           />
         )}
 
