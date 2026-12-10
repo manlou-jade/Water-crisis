@@ -1,5 +1,16 @@
 suburb,ward,created,last_active,body,streets,infrastructure,supply_issue,source_type
+Crown Gardens,54,2026-12-09T21:20:11+02:00,2026-12-09T21:20:11+02:00,"Crown Gardens Reservoir has poor to no incoming water supply. Crown Gardens Tower is supplying, but its level is declining.",,Crown Gardens Reservoir|Crown Gardens Tower,1,other
+Kenilworth,55,2026-12-09T21:01:19+02:00,2026-12-09T21:01:19+02:00,Water is off in Kenilworth.,,,1,other
+Robertsham,55,2026-12-09T20:05:29+02:00,2026-12-09T20:05:29+02:00,Which streets are affected by the low water pressure: those supplied by the reservoir or those supplied by Towers?,,,1,other
+Turffontein,55,2026-12-09T17:26:35+02:00,2026-12-10T00:11:47+02:00,"Water is off on Church Street, Bertha Street, Moffett Street, Stanton Street and Donnelly Street, at Turf Club, and on Alexander Road in Turffontein.",Alexander Road|Bertha Street|Church Street|Donnelly Street|Moffett Street|Stanton Street,,1,other
+Kenilworth,55,2026-12-09T17:05:17+02:00,2026-12-09T17:05:17+02:00,"Someone in De Villiers, Kenilworth, asks whether there is another water outage after their taps suddenly ran dry.",,,1,other
+Turffontein,55,2026-12-09T16:32:43+02:00,2026-12-09T16:32:43+02:00,Is water off in Turffontein?,,,1,other
+Ormonde,54,2026-12-09T12:51:18+02:00,2026-12-09T21:50:49+02:00,Water is low in Ormonde View and Gold Reef Sands.,,,0,other
+Suideroord,54,2026-12-09T06:59:39+02:00,2026-12-09T06:59:39+02:00,"There is no water in Chelsea Mews, Suideroord; the cause and duration are unknown.",,,1,other
+Robertsham,55,2026-12-08T19:47:27+02:00,2026-12-09T20:47:06+02:00,"Water pressure remains low to absent on 26 Street, Robertsham. Cllrs Scott MacGregor, Stuart Marais and Ismael Mbetse report that Crown Garden Reservoir’s level has dropped below 1.5 m and it is not pumping to the towers.",,Crown Garden Reservoir,1,other
+Kenilworth,55,2026-12-08T12:59:57+02:00,2026-12-08T12:59:57+02:00,Is there a water disruption on Leo Street in Kenilworth?,Leo Street,,0,other
 Forest Hill,55,2026-12-07T18:51:07+02:00,2026-12-07T18:51:07+02:00,"Forest Hill Tower is scheduled for throttling through operational rotations as required. Restrictions may reduce supply by 50%–100%, with some outlets fully closed; timing is subject to operational conditions.",,Forest Hill Tower,1,other
+Forest Hill,55,2026-12-07T18:51:07+02:00,2026-12-08T19:40:16+02:00,"Forest Hill Tower is on bypass and supplying fairly, according to the 8 December central system update.",,Forest Hill Tower,1,other
 Forest Hill,55,2026-12-07T10:55:16+02:00,2026-12-07T10:55:16+02:00,Forest Hill Tower is on bypass but supplying fairly. Poor pressure may occur in certain parts of Forest Hill.,,Forest Hill Tower,1,other
 Turf Club,55,2026-12-06T19:01:51+02:00,2026-12-06T19:01:51+02:00,A water pipe has burst on Von Brandis Street in Turf Club.,Von Brandis Street,,1,other
 Turffontein,55,2026-12-06T18:56:00+02:00,2026-12-06T18:56:00+02:00,A burst pipe is reported on Von Brandis Street in Turffontein.,Von Brandis Street,,1,other
