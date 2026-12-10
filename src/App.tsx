@@ -720,6 +720,17 @@ export default function App() {
                   <Button
                     size="small"
                     variant="outlined"
+                    onClick={() => {
+                      setActiveTab('committee');
+                      setCommitteeSubTab('weekly-reports');
+                    }}
+                    sx={{ minHeight: 34 }}
+                  >
+                    Weekly Reports
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
                     onClick={() => setActiveTab('jw-issues')}
                     sx={{ minHeight: 34 }}
                   >
@@ -1036,6 +1047,7 @@ export default function App() {
             onSubTabChange={setCommitteeSubTab}
             onNavigateTab={(tab) => setActiveTab(tab)}
             refreshTrigger={issuesRefreshTick}
+            notes={notes}
             activeBannerItems={activeBannerItems}
             managedSuburbs={managedSuburbs}
             ward124Enabled={ward124Enabled}

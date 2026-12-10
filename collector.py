@@ -459,10 +459,13 @@ def store(db, name, a, data, now):
 SAST = timezone(timedelta(hours=2))  # South African time (no daylight saving)
 
 
-def collected_today(area, now=None):
-    """True if this suburb was already collected successfully on today's South African date."""
+DEFAULT_MIN_INTERVAL_HOURS = 10.0
+
+
+def collected_recently(area, min_hours=DEFAULT_MIN_INTERVAL_HOURS, now=None):
+    """True if this suburb was collected within the last `min_hours` hours."""
     stamp = area.get("last_collected")
-    if not stamp:
+    if not stamp or min_hours <= 0:
         return False
     try:
         when = datetime.fromisoformat(stamp)
@@ -471,10 +474,11 @@ def collected_today(area, now=None):
     if when.tzinfo is None:
         when = when.replace(tzinfo=timezone.utc)
     now = now or datetime.now(timezone.utc)
-    return when.astimezone(SAST).date() == now.astimezone(SAST).date()
+    elapsed_hours = (now.astimezone(timezone.utc) - when.astimezone(timezone.utc)).total_seconds() / 3600.0
+    return elapsed_hours < min_hours
 
 
-def collect(areas, reserve=0, only_names=None, force=False):
+def collect(areas, reserve=0, only_names=None, force=False, min_hours=DEFAULT_MIN_INTERVAL_HOURS):
     db = open_db()
     ready = sorted(
         (
@@ -484,17 +488,18 @@ def collect(areas, reserve=0, only_names=None, force=False):
         ),
         key=lambda x: x[1].get("last_collected") or "",  # least recently done first
     )
-    skipped_today = 0
+    skipped_recent = 0
     if not force:
-        # Don't spend credits re-collecting a suburb that already succeeded today (SAST).
+        # Don't spend credits re-collecting a suburb that already ran recently (elapsed hours, not calendar date,
+        # so a delayed overnight GitHub Actions run never blocks the scheduled daytime pull).
         before = len(ready)
-        ready = [(n, a) for n, a in ready if not collected_today(a)]
-        skipped_today = before - len(ready)
-        if skipped_today:
-            print(f"Skipping {skipped_today} suburb(s) already collected successfully today.")
+        ready = [(n, a) for n, a in ready if not collected_recently(a, min_hours=min_hours)]
+        skipped_recent = before - len(ready)
+        if skipped_recent:
+            print(f"Skipping {skipped_recent} suburb(s) collected within the last {min_hours:g}h.")
     stats = {
         "total_ready": len(ready),
-        "skipped_today": skipped_today,
+        "skipped_recent": skipped_recent,
         "attempted": 0,
         "succeeded": 0,
         "new_notes": 0,
@@ -687,7 +692,13 @@ def main():
     p.add_argument("command", choices=["resolve", "collect", "report", "run"])
     p.add_argument("--reserve", type=int, default=0, help="credits to leave unused")
     p.add_argument("--force", action="store_true",
-                   help="collect every suburb even if it was already collected today")
+                   help="collect every suburb even if it was collected recently")
+    p.add_argument(
+        "--min-interval-hours",
+        type=float,
+        default=DEFAULT_MIN_INTERVAL_HOURS,
+        help="skip suburbs collected within this many hours unless --force is set (default: 10)",
+    )
     args = p.parse_args()
 
     areas = load_areas()
@@ -702,14 +713,14 @@ def main():
 
     if args.command == "collect":
         print("Collecting water reports...")
-        collect_stats = collect(areas, args.reserve, force=args.force)
+        collect_stats = collect(areas, args.reserve, force=args.force, min_hours=args.min_interval_hours)
     elif args.command == "resolve":
         print("Resolving area IDs...")
         resolve_stats = resolve(areas, args.reserve)
     elif args.command == "run":
         # Collect already-resolved suburbs first so resolve() never starves known suburbs.
         print("Collecting water reports...")
-        collect_stats = collect(areas, args.reserve, force=args.force)
+        collect_stats = collect(areas, args.reserve, force=args.force, min_hours=args.min_interval_hours)
         if collect_stats["error_kind"] not in ("missing_token", "unauthorized", "out_of_credits") and not collect_stats["stopped_low_credits"]:
             before_ids = {n for n, a in areas.items() if a.get("area_id")}
             print("Resolving any remaining area IDs...")
@@ -743,14 +754,14 @@ def main():
         nothing_to_do = (
             args.command in ("run", "collect")
             and collect_stats["attempted"] == 0
-            and collect_stats["skipped_today"] > 0
+            and collect_stats["skipped_recent"] > 0
             and (resolve_stats is None or resolve_stats["attempted"] == 0)
             and not err_kind
         )
         if nothing_to_do:
             print(
-                f"All {collect_stats['skipped_today']} suburbs were already collected today; "
-                "no credits used and nothing recorded. Use --force to collect again."
+                f"All {collect_stats['skipped_recent']} suburbs were collected within the last "
+                f"{args.min_interval_hours:g}h; no credits used and nothing recorded. Use --force to collect again."
             )
             report()
             return
@@ -798,15 +809,18 @@ def main():
                 details = f"Checked {attempted} unresolved suburb(s); resolved {succeeded}."
             else:
                 details = f"Collected {succeeded}/{collect_stats['total_ready']} suburbs, {new_notes} new notes."
-                if collect_stats.get("skipped_today"):
+                if collect_stats.get("skipped_recent"):
                     if collect_stats["total_ready"] == 0:
                         used = (resolve_stats or {}).get("attempted", 0)
                         details = (
-                            f"All {collect_stats['skipped_today']} suburbs were already collected today; "
-                            f"checked {used} unresolved suburb(s) instead."
+                            f"All {collect_stats['skipped_recent']} suburbs were collected within the last "
+                            f"{args.min_interval_hours:g}h; checked {used} unresolved suburb(s) instead."
                         )
                     else:
-                        details += f" ({collect_stats['skipped_today']} already collected today, skipped.)"
+                        details += (
+                            f" ({collect_stats['skipped_recent']} collected within the last "
+                            f"{args.min_interval_hours:g}h, skipped.)"
+                        )
 
         record_pull(db, pulled_at, args.command, status, attempted, succeeded, new_notes, credits_rem, details)
         print(f"Pull recorded: {status} — {details}")

@@ -388,6 +388,9 @@ export function MembersPanel({
                           inputProps={{ 'aria-label': `Role for ${m.email}` }}
                         >
                           <MenuItem value="member">member</MenuItem>
+                          {draft.role === 'wcc_member' && (
+                            <MenuItem value="wcc_member">wcc_member</MenuItem>
+                          )}
                           <MenuItem value="admin">admin</MenuItem>
                         </Select>
                       </TableCell>

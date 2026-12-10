@@ -13,6 +13,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
+import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined';
 import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import CampaignRounded from '@mui/icons-material/CampaignRounded';
 import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
@@ -37,6 +38,7 @@ import type {
   MeetingRecord,
   ReportedIssueRow,
 } from '../../types/committee';
+import type { NoteRow } from '../../types/water';
 import type {
   BannerOutageItem,
   OutageOverrideRecord,
@@ -49,12 +51,14 @@ import { LiveOutageBannerManagerPanel } from './LiveOutageBannerManagerPanel';
 import { MeetingsPanel } from './MeetingsPanel';
 import { MembersPanel } from './MembersPanel';
 import { MyTasksPanel } from './MyTasksPanel';
+import { WeeklyReportsPanel } from './WeeklyReportsPanel';
 
 export type CommitteeSubTab =
   | 'my-tasks'
   | 'all-tasks'
   | 'follow-ups'
   | 'meetings'
+  | 'weekly-reports'
   | 'outage-banner'
   | 'members';
 
@@ -66,6 +70,7 @@ interface CommitteeWorkspaceProps {
   onNavigateTab?: (tab: 'jw-issues' | 'sepush-pulls') => void;
   refreshTrigger?: number;
   onIssuesMutated?: () => void;
+  notes: NoteRow[];
   activeBannerItems: BannerOutageItem[];
   managedSuburbs: SuburbManagedState[];
   ward124Enabled: boolean;
@@ -141,6 +146,7 @@ export function CommitteeWorkspace({
   onNavigateTab,
   refreshTrigger = 0,
   onIssuesMutated,
+  notes,
   activeBannerItems,
   managedSuburbs,
   ward124Enabled,
@@ -392,6 +398,12 @@ export function CommitteeWorkspace({
       badge: meetings.length,
       badgeColor: 'default',
       icon: EventNoteOutlined,
+    },
+    {
+      value: 'weekly-reports',
+      label: 'Weekly Reports',
+      subtitle: 'Automated outage snapshots',
+      icon: AssessmentOutlined,
     },
     ...(isAdmin
       ? [
@@ -738,6 +750,16 @@ export function CommitteeWorkspace({
             members={members}
             isAdmin={isAdmin}
             onMeetingsChanged={() => loadWorkspaceData(true)}
+          />
+        )}
+
+        {activeSubTab === 'weekly-reports' && (
+          <WeeklyReportsPanel
+            notes={notes}
+            issues={issues}
+            ward124Enabled={ward124Enabled}
+            isAdmin={isAdmin}
+            adminEmail={member.email || ''}
           />
         )}
 

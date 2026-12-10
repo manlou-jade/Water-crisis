@@ -2,11 +2,11 @@ name: Collect water reports
 
 on:
   schedule:
-    - cron: "0 10 * * *"   # 10:00 UTC = 12:00 midday South African time (SAST), every day
+    - cron: "23 10 * * *"   # 10:23 UTC = 12:23 SAST, every day (off-peak minute to avoid :00 queue delays)
   workflow_dispatch:       # lets you also start it by hand from the Actions tab
     inputs:
       force:
-        description: "Collect every suburb again, even ones already collected today (uses credits)"
+        description: "Collect every suburb again, even ones pulled within the last 10 hours (uses credits)"
         type: boolean
         default: false
 

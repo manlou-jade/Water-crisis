@@ -1,4 +1,4 @@
-export type MemberRole = 'admin' | 'member';
+export type MemberRole = 'admin' | 'member' | 'wcc_member';
 
 export interface CommitteeMember {
   user_id: string;
