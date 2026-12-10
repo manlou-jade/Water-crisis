@@ -18,6 +18,7 @@ import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
+import MapOutlined from '@mui/icons-material/MapOutlined';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import WaterDropRounded from '@mui/icons-material/WaterDropRounded';
@@ -34,6 +35,7 @@ import { OfficialOutageAlerts } from './components/OfficialOutageAlerts';
 import { ReportedIssuesTab } from './components/ReportedIssuesTab';
 import { SepushPullsTab } from './components/SepushPullsTab';
 import { SummaryCards } from './components/SummaryCards';
+import { SupplyNetworkMapTab } from './components/SupplyNetworkMapTab';
 import { TopMentions } from './components/TopMentions';
 import { TrendChart } from './components/TrendChart';
 import { NOTES_CSV_URL, RUNS_CSV_URL, SUPER_ADMIN_EMAIL } from './config.js';
@@ -78,7 +80,7 @@ export default function App() {
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'jw-issues' | 'committee' | 'sepush-pulls'
+    'overview' | 'supply-map' | 'jw-issues' | 'committee' | 'sepush-pulls'
   >('overview');
   const [committeeSubTab, setCommitteeSubTab] = useState<CommitteeSubTab>('my-tasks');
   const [issuesRefreshTick, setIssuesRefreshTick] = useState<number>(0);
@@ -358,13 +360,15 @@ export default function App() {
               variant="outlined"
               color="inherit"
               onClick={() => {
-                if (activeTab === 'overview') {
+                if (activeTab === 'overview' || activeTab === 'supply-map') {
                   fetchDashboardData(true);
                 } else {
                   setIssuesRefreshTick((t) => t + 1);
                 }
               }}
-              disabled={activeTab === 'overview' && (loading || refreshing)}
+              disabled={
+                (activeTab === 'overview' || activeTab === 'supply-map') && (loading || refreshing)
+              }
               startIcon={<RefreshRounded />}
               sx={{
                 minHeight: 40,
@@ -373,7 +377,9 @@ export default function App() {
                 whiteSpace: 'nowrap',
               }}
             >
-              {refreshing && activeTab === 'overview' ? 'Refreshing...' : 'Refresh'}
+              {refreshing && (activeTab === 'overview' || activeTab === 'supply-map')
+                ? 'Refreshing...'
+                : 'Refresh'}
             </Button>
 
             {user ? (
@@ -418,7 +424,12 @@ export default function App() {
               value={activeTab}
               onChange={(
                 _,
-                nextValue: 'overview' | 'jw-issues' | 'committee' | 'sepush-pulls'
+                nextValue:
+                  | 'overview'
+                  | 'supply-map'
+                  | 'jw-issues'
+                  | 'committee'
+                  | 'sepush-pulls'
               ) => setActiveTab(nextValue)}
               aria-label="Dashboard sections"
               variant="scrollable"
@@ -443,6 +454,14 @@ export default function App() {
                 value="overview"
                 id="tab-overview"
                 aria-controls="panel-overview"
+              />
+              <Tab
+                icon={<MapOutlined sx={{ fontSize: 18 }} />}
+                iconPosition="start"
+                label="Supply Network Map"
+                value="supply-map"
+                id="tab-supply-map"
+                aria-controls="panel-supply-map"
               />
               <Tab
                 label="JW & City Power: Reported Issues"
@@ -754,6 +773,23 @@ export default function App() {
         )}
           </Container>
         </>
+      ) : activeTab === 'supply-map' ? (
+        <Container
+          id="panel-supply-map"
+          role="tabpanel"
+          aria-labelledby="tab-supply-map"
+          maxWidth="lg"
+          component="main"
+          sx={{ flex: 1, py: { xs: 3, sm: 4 } }}
+        >
+          <SupplyNetworkMapTab
+            onInspectSuburbOverview={(suburb) => {
+              setWardFilter('all');
+              setSuburbFilter(suburb);
+              setActiveTab('overview');
+            }}
+          />
+        </Container>
       ) : activeTab === 'jw-issues' ? (
         <Container
           id="panel-jw-issues"
@@ -806,7 +842,7 @@ export default function App() {
         </Container>
       ) : null}
 
-      <FooterGuide isAdmin={isMember} />
+      <FooterGuide isAdmin={isMember} showReadingGuide={activeTab !== 'supply-map'} />
 
       <AdminLoginDialog
         open={loginDialogOpen}
