@@ -1,6 +1,8 @@
 suburb,street,mentions
 Chrisville,Barnacle Road,1
+Crown Gardens,Elizabeth Street,1
 Crown Gardens,Irma Street,2
+Crown Gardens,Kimberley Minor Road,1
 Crown Gardens,Limerick Road,1
 Crown Gardens,Lisbon Street,1
 Crown Gardens,Ulster Crescent,1
@@ -22,9 +24,10 @@ Robertsham,Anson Street,1
 Robertsham,Benjamin Street,1
 Robertsham,Camberley Road,1
 Robertsham,Danfield Road,1
-Robertsham,Elizabeth Street,2
+Robertsham,Elizabeth Street,3
 Robertsham,Huxton Street,1
 Robertsham,Irma Street,2
+Robertsham,Kimberley Minor Road,1
 Robertsham,Kimberley Road,1
 Robertsham,Kimberley Street,1
 Robertsham,Lisbon Street,1
@@ -35,7 +38,7 @@ Turffontein,Alexander Road,1
 Turffontein,Barnacle Road,1
 Turffontein,Bertha Street,1
 Turffontein,Church Street,1
-Turffontein,Donnelly Street,3
+Turffontein,Donnelly Street,4
 Turffontein,Moffett Street,1
 Turffontein,Stanton Street,1
 Turffontein,Von Brandis Street,1
@@ -43,6 +46,7 @@ West Turffontein,Barnacle Road,1
 Winchester Hills,Delphinium Street,2
 Winchester Hills,Endwell Road,3
 Winchester Hills,Koorsboom Street,1
-Winchester Hills,Leadwood Street,1
+Winchester Hills,Leadwood Street,2
 Winchester Hills,Lebombo Street,1
-Winchester Hills,Nossob Street,1
+Winchester Hills,Nossob Street,2
+Winchester Hills,Pansy Street,1
