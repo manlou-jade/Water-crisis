@@ -1,4 +1,9 @@
 suburb,ward,created,last_active,body,streets,infrastructure,supply_issue,source_type
+Robertsham,55,2026-12-27T17:53:12+02:00,2026-12-27T17:53:12+02:00,Water is gushing from a suspected burst pipe or leak opposite 2 Tilrae Drive in Crown Gardens.,Tilrae Drive,,1,other
+Crown Gardens,54,2026-12-27T17:18:52+02:00,2026-12-27T17:18:52+02:00,Water is flowing across a grassy roadside area beside an exposed water meter assembly in Crown Gardens.,,,0,other
+Crown Gardens,54,2026-12-27T15:25:21+02:00,2026-12-27T15:25:21+02:00,"Water throttling at Crown Gardens Reservoir is scheduled as part of the 27–28 December rotations. Supply reductions may range from 50% to 100%, with some outlets completely closed; timing is subject to operational conditions.",,Crown Gardens Reservoir,1,other
+Crown Gardens,54,2026-12-27T10:43:42+02:00,2026-12-27T10:43:42+02:00,"A water pipe has burst at the corner of Tilre and Carrick streets in Crown Gardens, with water flowing onto the road.",,,1,other
+Robertsham,55,2026-12-27T09:49:08+02:00,2026-12-27T09:49:08+02:00,"Crown Gardens reservoir is at approximately 45%, with inflows gradually improving late evening. The outlet remains closed and pumping to the towers is suspended while the reservoir recovers; Johannesburg Water will reassess in the morning.",,,1,official_mention
 Ridgeway,54,2026-12-26T15:30:38+02:00,2026-12-26T15:30:38+02:00,Is water back in Ridgeway?,,,0,other
 Winchester Hills,54/55,2026-12-26T15:03:29+02:00,2026-12-26T15:03:29+02:00,Is anyone in Winchester Hills still without water?,,,1,other
 Crown Gardens,54,2026-12-25T20:45:00+02:00,2026-12-25T20:45:00+02:00,Who won the water tanker tender for Crown Gardens?,,,0,other
