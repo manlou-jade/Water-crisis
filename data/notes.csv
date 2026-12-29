@@ -1,4 +1,6 @@
 suburb,ward,created,last_active,body,streets,infrastructure,supply_issue,source_type
+Crown Gardens,54,2026-12-29T16:30:17+02:00,2026-12-29T16:30:17+02:00,"Water supply at Crown Gardens Reservoir is scheduled for throttling on 29 December, with restrictions varying from 50% to 100% and some outlets fully closed. Network throttling is scheduled to end around 05:00 or 14:00 on 30 December, subject to operational conditions.",,Crown Gardens Reservoir,1,other
+Lindberg Park,55,2026-12-29T15:46:56+02:00,2026-12-29T15:46:56+02:00,A news post reports Johannesburg Water will shut down several reservoirs at 14:00. The affected reservoirs and service impact in Lindberg Park are unspecified.,,,1,official_mention
 Winchester Hills,54/55,2026-12-28T17:15:44+02:00,2026-12-28T17:15:44+02:00,Water is still off in Winchester Hills.,,,0,other
 Robertsham,55,2026-12-27T17:53:12+02:00,2026-12-27T17:53:12+02:00,Water is gushing from a suspected burst pipe or leak opposite 2 Tilrae Drive in Crown Gardens.,Tilrae Drive,,1,other
 Crown Gardens,54,2026-12-27T17:18:52+02:00,2026-12-27T17:18:52+02:00,Water is flowing across a grassy roadside area beside an exposed water meter assembly in Crown Gardens.,,,0,other
