@@ -1,4 +1,7 @@
 suburb,ward,created,last_active,body,streets,infrastructure,supply_issue,source_type
+Robertsham,55,2026-12-31T12:09:12+02:00,2026-12-31T12:09:12+02:00,"Johannesburg Water reports several reservoirs and towers on bypass, with possible poor pressure or no water flow in Robertsham.",,,1,official_mention
+Forest Hill,55,2026-12-31T12:00:24+02:00,2026-12-31T12:00:24+02:00,Forest Hill Tower is on bypass and supplying fairly; poor pressure may occur in certain parts of Forest Hill.,,Forest Hill Tower,1,other
+Crown Gardens,54,2026-12-31T12:00:20+02:00,2026-12-31T12:00:20+02:00,Crown Gardens Reservoir is supplying fairly; Crown Gardens Tower is supplying adequately.,,Crown Gardens Reservoir|Crown Gardens Tower,1,other
 Mondeor,54,2026-12-30T18:51:37+02:00,2026-12-30T18:51:37+02:00,A sewerage leak upstream in Mondeor was logged on the Joburg Water platform.,,,1,other
 Winchester Hills,54/55,2026-12-30T17:33:17+02:00,2026-12-30T17:33:17+02:00,Is there water in Winchester Hills?,,,0,other
 Turffontein,55,2026-12-30T12:26:00+02:00,2026-12-30T12:26:00+02:00,"Is anyone experiencing a water outage in Turfontein Rotunda Park, Turffontein?",,,1,other
